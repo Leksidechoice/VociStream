@@ -80,7 +80,7 @@ RESTful API endpoints under `/api/`:
 
 ### Podcast Processing Pipeline
 The podcast generator processes requests through these stages:
-1. **Generating Script** - Gemini AI creates structured dialogue from topic or parses provided script
+1. **Generating Script** - Gemini AI or Groq (Llama) creates structured dialogue from topic or parses provided script
 2. **Converting Speech** - Speechify TTS generates audio for each scene with speaker-assigned voices
 3. **Assembling Audio** - FFmpeg concatenates scene audio clips
 4. **Exporting** - Final MP3 output
@@ -102,6 +102,7 @@ The podcast generator processes requests through these stages:
 - `AI_INTEGRATIONS_GEMINI_BASE_URL` - Gemini API base URL
 - `OPENROUTER_API_KEY` - OpenRouter API key for translation (optional if configured via Settings)
 - `SPEECHIFY_API_KEY` - Speechify API key for voice generation (optional if configured via Settings)
+- `GROQ_API_KEY` - Groq API key for fast Llama-based script generation (optional if configured via Settings)
 - `PUBLIC_OBJECT_SEARCH_PATHS` - Object storage bucket paths
 - `CONFIG_SECRET` - Secret key for encrypting stored API keys
 
