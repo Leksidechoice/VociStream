@@ -1,8 +1,12 @@
-# VoiceOver AI - Video Narration Translator
+# VoiceOver AI - Video Narration Translator & Podcast Generator
 
 ## Overview
 
-VoiceOver AI is an AI-powered video narration translation application that allows users to upload videos in any language and convert spoken narration into another language using AI-generated voice-over. The app focuses on voice replacement (not lip synchronization), creating smooth, natural narration in the target language while preserving original visuals. Key capabilities include audio extraction, speech-to-text transcription, language translation, AI voice generation, and optional subtitle removal.
+VoiceOver AI is an AI-powered media production platform with two main features:
+
+1. **Video Narration Translation**: Upload videos in any language and convert spoken narration into another language using AI-generated voice-over. The app focuses on voice replacement (not lip synchronization), creating smooth, natural narration in the target language while preserving original visuals.
+
+2. **AI Podcast Generator**: Create multi-speaker podcasts from topics (AI-generated scripts) or provided scripts, with 2-3 configurable speakers, Speechify voice selection, and MP3 output.
 
 ## User Preferences
 
@@ -34,7 +38,10 @@ The frontend follows a component-based architecture with:
 The server follows a modular structure:
 - `server/routes.ts` - API endpoints and WebSocket handling
 - `server/videoProcessor.ts` - Video processing pipeline orchestration
-- `server/storage.ts` - In-memory data storage for projects
+- `server/storage.ts` - In-memory data storage for video projects
+- `server/podcastStorage.ts` - In-memory data storage for podcast projects
+- `server/podcastGenerator.ts` - Gemini-based script generation and parsing
+- `server/podcastProcessor.ts` - TTS conversion and audio assembly
 - Service modules for external integrations (gemini, openrouter, speechify)
 
 ### Data Storage
@@ -56,9 +63,27 @@ The application processes videos through these stages:
 
 ### API Structure
 RESTful API endpoints under `/api/`:
+
+**Video Translation:**
 - `POST /api/projects` - Create new video project with file upload
 - `GET /api/projects/:id` - Get project status and details
+- `GET /api/projects/:id/preview` - Stream video preview
+- `GET /api/projects/:id/download` - Download processed video
 - WebSocket `/ws/progress/:id` - Real-time processing progress updates
+
+**Podcast Generation:**
+- `POST /api/podcasts` - Create new podcast (topic or script input)
+- `GET /api/podcasts/:id` - Get podcast status and details
+- `GET /api/podcasts/:id/audio` - Stream podcast audio
+- `GET /api/podcasts/:id/download` - Download podcast MP3
+- WebSocket `/ws/podcast/:id` - Real-time processing progress updates
+
+### Podcast Processing Pipeline
+The podcast generator processes requests through these stages:
+1. **Generating Script** - Gemini AI creates structured dialogue from topic or parses provided script
+2. **Converting Speech** - Speechify TTS generates audio for each scene with speaker-assigned voices
+3. **Assembling Audio** - FFmpeg concatenates scene audio clips
+4. **Exporting** - Final MP3 output
 
 ## External Dependencies
 
