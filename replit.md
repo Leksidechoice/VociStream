@@ -6,7 +6,7 @@ VoiceOver AI is an AI-powered media production platform with two main features:
 
 1. **Video Narration Translation**: Upload videos in any language and convert spoken narration into another language using AI-generated voice-over. The app focuses on voice replacement (not lip synchronization), creating smooth, natural narration in the target language while preserving original visuals.
 
-2. **AI Podcast Generator**: Create multi-speaker podcasts from topics (AI-generated scripts) or provided scripts, with 2-3 configurable speakers, Speechify voice selection, and MP3 output.
+2. **AI Podcast Generator**: Create multi-speaker podcasts from topics (AI-generated scripts) or provided scripts, with 2-3 configurable speakers, dynamic Speechify voice selection (including custom cloned voices), and MP3 output.
 
 ## User Preferences
 

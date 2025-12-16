@@ -381,7 +381,7 @@ export async function registerRoutes(
         });
       }
 
-      const response = await fetch("https://api.sws.speechify.com/v1/voices", {
+      const response = await globalThis.fetch("https://api.sws.speechify.com/v1/voices", {
         headers: {
           Authorization: `Bearer ${apiKey}`,
         },
@@ -392,7 +392,8 @@ export async function registerRoutes(
       }
 
       const data = await response.json();
-      const voices = (data || []).map((v: any) => ({
+      const voicesList = data?.voices ?? data ?? [];
+      const voices = (Array.isArray(voicesList) ? voicesList : []).map((v: any) => ({
         id: v.id,
         name: v.display_name || v.name || v.id,
         type: v.type || "shared",
