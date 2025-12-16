@@ -8,7 +8,7 @@ import { randomUUID } from "crypto";
 import { storage } from "./storage";
 import { processVideo } from "./videoProcessor";
 import { createProjectSchema, createPodcastSchema, type ProcessingStage, type VoiceStyle, type ProcessingProgress, type PodcastStage } from "@shared/schema";
-import { getMaskedSettings, updateSettings, type AppSettings } from "./settings";
+import { getMaskedSettings, updateSettings, type AppSettings, getSpeechifyApiKey } from "./settings";
 import { podcastStorage } from "./podcastStorage";
 import { processPodcast } from "./podcastProcessor";
 
@@ -366,6 +366,43 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error updating settings:", error);
       res.status(500).json({ message: "Failed to update settings" });
+    }
+  });
+
+  // Speechify voices endpoint
+  app.get("/api/voices", async (req, res) => {
+    try {
+      const apiKey = getSpeechifyApiKey();
+      
+      if (!apiKey) {
+        return res.json({ 
+          voices: [],
+          message: "Speechify API key not configured"
+        });
+      }
+
+      const response = await fetch("https://api.sws.speechify.com/v1/voices", {
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+        },
+      });
+
+      if (!response.ok) {
+        return res.json({ voices: [], message: "Failed to fetch voices" });
+      }
+
+      const data = await response.json();
+      const voices = (data || []).map((v: any) => ({
+        id: v.id,
+        name: v.display_name || v.name || v.id,
+        type: v.type || "shared",
+        gender: v.gender || "unknown",
+      }));
+
+      res.json({ voices });
+    } catch (error) {
+      console.error("Error fetching voices:", error);
+      res.json({ voices: [], message: "Error fetching voices" });
     }
   });
 

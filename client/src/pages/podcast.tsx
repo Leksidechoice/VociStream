@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useLocation } from "wouter";
 import { 
   Mic, 
   Users, 
@@ -10,7 +9,10 @@ import {
   Loader2, 
   Sparkles,
   FileText,
-  MessageSquare
+  MessageSquare,
+  Volume2,
+  AlertCircle,
+  RefreshCw
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -21,22 +23,37 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { podcastVoices, type PodcastProject, type PodcastStage } from "@shared/schema";
+
+interface SpeechifyVoice {
+  id: string;
+  name: string;
+  type: "shared" | "personal";
+  gender: string;
+}
 
 const stageLabels: Record<PodcastStage, string> = {
   generating_script: "Generating Script",
   converting_speech: "Converting to Speech",
   assembling_audio: "Assembling Audio",
-  exporting: "Exporting",
+  exporting: "Finalizing",
+};
+
+const stageIcons: Record<PodcastStage, number> = {
+  generating_script: 1,
+  converting_speech: 2,
+  assembling_audio: 3,
+  exporting: 4,
 };
 
 const conversationStyles = [
-  { value: "casual", label: "Casual", description: "Friendly and relaxed" },
-  { value: "informative", label: "Informative", description: "Educational and fact-based" },
-  { value: "humorous", label: "Humorous", description: "Witty and entertaining" },
-  { value: "professional", label: "Professional", description: "Formal and authoritative" },
+  { value: "casual", label: "Casual", icon: "friendly" },
+  { value: "informative", label: "Informative", icon: "educational" },
+  { value: "humorous", label: "Humorous", icon: "witty" },
+  { value: "professional", label: "Professional", icon: "formal" },
 ];
 
 interface Speaker {
@@ -44,8 +61,14 @@ interface Speaker {
   voiceId: string;
 }
 
+const defaultVoices = podcastVoices.map(v => ({
+  id: v.id,
+  name: v.name,
+  type: "shared" as const,
+  gender: "unknown",
+}));
+
 export default function PodcastPage() {
-  const [, setLocation] = useLocation();
   const { toast } = useToast();
   const audioRef = useRef<HTMLAudioElement>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -65,6 +88,14 @@ export default function PodcastPage() {
   const [activePodcastId, setActivePodcastId] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ stage: PodcastStage; progress: number; message: string } | null>(null);
 
+  // Fetch available voices from Speechify
+  const { data: voicesData, isLoading: voicesLoading, refetch: refetchVoices } = useQuery<{ voices: SpeechifyVoice[]; message?: string }>({
+    queryKey: ["/api/voices"],
+  });
+
+  const availableVoices = voicesData?.voices?.length ? voicesData.voices : defaultVoices;
+  const hasCustomVoices = availableVoices.some(v => v.type === "personal");
+
   // Query for active podcast
   const { data: podcast, refetch: refetchPodcast } = useQuery<PodcastProject>({
     queryKey: ["/api/podcasts", activePodcastId],
@@ -73,16 +104,17 @@ export default function PodcastPage() {
 
   // Update speakers when count changes
   useEffect(() => {
+    const defaultVoiceIds = ["george", "mia", "henry"];
     if (speakerCount === 2 && speakers.length !== 2) {
       setSpeakers([
-        { name: "Host", voiceId: "george" },
-        { name: "Guest", voiceId: "mia" },
+        { name: "Host", voiceId: defaultVoiceIds[0] },
+        { name: "Guest", voiceId: defaultVoiceIds[1] },
       ]);
     } else if (speakerCount === 3 && speakers.length !== 3) {
       setSpeakers([
-        { name: "Host", voiceId: "george" },
-        { name: "Guest 1", voiceId: "mia" },
-        { name: "Guest 2", voiceId: "henry" },
+        { name: "Host", voiceId: defaultVoiceIds[0] },
+        { name: "Guest 1", voiceId: defaultVoiceIds[1] },
+        { name: "Guest 2", voiceId: defaultVoiceIds[2] },
       ]);
     }
   }, [speakerCount]);
@@ -194,179 +226,188 @@ export default function PodcastPage() {
   const isCompleted = podcast?.status === "completed";
   const hasError = podcast?.status === "error";
 
+  // Calculate overall progress
+  const getOverallProgress = () => {
+    if (!progress) return 0;
+    const stageIndex = stageIcons[progress.stage] - 1;
+    const stageWeight = 100 / 4;
+    return (stageIndex * stageWeight) + (progress.progress / 100) * stageWeight;
+  };
+
   return (
     <div className="min-h-screen bg-background">
-      <div className="max-w-4xl mx-auto px-4 py-8">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-primary/10 rounded-full mb-4">
-            <Mic className="w-8 h-8 text-primary" />
+      <div className="max-w-3xl mx-auto px-4 py-8">
+        {/* Header */}
+        <div className="text-center mb-10">
+          <div className="inline-flex items-center justify-center w-14 h-14 bg-primary/10 rounded-full mb-4">
+            <Mic className="w-7 h-7 text-primary" />
           </div>
-          <h1 className="text-3xl font-bold mb-2">AI Podcast Generator</h1>
-          <p className="text-muted-foreground">
-            Create natural dialogue podcasts from a topic or script using AI voices
+          <h1 className="text-2xl font-bold mb-2">AI Podcast Generator</h1>
+          <p className="text-sm text-muted-foreground">
+            Create natural multi-speaker podcasts from topics or scripts
           </p>
         </div>
 
         {!activePodcastId ? (
           <div className="space-y-6">
-            {/* Input Type Selection */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <MessageSquare className="w-5 h-5" />
-                  Input Type
-                </CardTitle>
-                <CardDescription>
-                  Choose whether to generate from a topic or provide your own script
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <RadioGroup 
-                  value={inputType} 
-                  onValueChange={(v) => setInputType(v as "topic" | "script")}
-                  className="flex gap-4"
-                >
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="topic" id="input-topic" data-testid="radio-topic" />
-                    <Label htmlFor="input-topic" className="flex items-center gap-2 cursor-pointer">
-                      <Sparkles className="w-4 h-4" />
-                      Generate from Topic
-                    </Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="script" id="input-script" data-testid="radio-script" />
-                    <Label htmlFor="input-script" className="flex items-center gap-2 cursor-pointer">
-                      <FileText className="w-4 h-4" />
-                      Provide Script
-                    </Label>
-                  </div>
-                </RadioGroup>
-              </CardContent>
-            </Card>
-
-            {/* Topic or Script Input */}
-            <Card>
-              <CardHeader>
-                <CardTitle>
-                  {inputType === "topic" ? "Podcast Topic" : "Podcast Script"}
-                </CardTitle>
-                <CardDescription>
-                  {inputType === "topic" 
-                    ? "AI will generate a natural conversation about this topic"
-                    : "Paste your script and AI will structure it into dialogue"
-                  }
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {inputType === "topic" ? (
+            {/* Input Type Tabs */}
+            <Tabs value={inputType} onValueChange={(v) => setInputType(v as "topic" | "script")} className="w-full">
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="topic" data-testid="tab-topic" className="gap-2">
+                  <Sparkles className="w-4 h-4" />
+                  Generate from Topic
+                </TabsTrigger>
+                <TabsTrigger value="script" data-testid="tab-script" className="gap-2">
+                  <FileText className="w-4 h-4" />
+                  Use My Script
+                </TabsTrigger>
+              </TabsList>
+              
+              <TabsContent value="topic" className="mt-4">
+                <div className="space-y-2">
+                  <Label htmlFor="topic-input">What should your podcast be about?</Label>
                   <Input
-                    placeholder="e.g., The future of artificial intelligence, Climate change solutions, Space exploration..."
+                    id="topic-input"
+                    placeholder="e.g., The future of AI, Climate change, Space exploration..."
                     value={topic}
                     onChange={(e) => setTopic(e.target.value)}
+                    className="h-12"
                     data-testid="input-topic"
                   />
-                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    AI will generate a natural conversation between your speakers
+                  </p>
+                </div>
+              </TabsContent>
+              
+              <TabsContent value="script" className="mt-4">
+                <div className="space-y-2">
+                  <Label htmlFor="script-input">Paste your script</Label>
                   <Textarea
-                    placeholder="Paste your script here. You can include speaker names like 'Host:' or 'Guest:' or let AI assign them automatically..."
+                    id="script-input"
+                    placeholder="Paste your script here. Include speaker names like 'Host:' or 'Guest:' for better parsing..."
                     value={script}
                     onChange={(e) => setScript(e.target.value)}
-                    className="min-h-[200px]"
+                    className="min-h-[180px]"
                     data-testid="input-script"
                   />
-                )}
-              </CardContent>
-            </Card>
+                </div>
+              </TabsContent>
+            </Tabs>
 
-            {/* Conversation Style */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Conversation Style</CardTitle>
-                <CardDescription>
-                  Set the tone and style of the conversation
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Select value={conversationStyle} onValueChange={(v: any) => setConversationStyle(v)}>
-                  <SelectTrigger data-testid="select-style">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {conversationStyles.map((style) => (
-                      <SelectItem key={style.value} value={style.value}>
-                        <div className="flex flex-col">
-                          <span>{style.label}</span>
-                          <span className="text-xs text-muted-foreground">{style.description}</span>
-                        </div>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </CardContent>
-            </Card>
+            {/* Style Selection */}
+            <div className="space-y-3">
+              <Label>Conversation Style</Label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {conversationStyles.map((style) => (
+                  <button
+                    key={style.value}
+                    onClick={() => setConversationStyle(style.value as any)}
+                    className={`p-3 rounded-md border text-sm font-medium transition-colors ${
+                      conversationStyle === style.value
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-card border-border hover-elevate"
+                    }`}
+                    data-testid={`style-${style.value}`}
+                  >
+                    {style.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             {/* Speakers Configuration */}
             <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Users className="w-5 h-5" />
-                  Speakers
-                </CardTitle>
-                <CardDescription>
-                  Configure the number of speakers and their voices
-                </CardDescription>
+              <CardHeader className="pb-4">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Users className="w-4 h-4" />
+                    Speakers & Voices
+                  </CardTitle>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant={speakerCount === 2 ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setSpeakerCount(2)}
+                      data-testid="btn-speakers-2"
+                    >
+                      2 Speakers
+                    </Button>
+                    <Button
+                      variant={speakerCount === 3 ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setSpeakerCount(3)}
+                      data-testid="btn-speakers-3"
+                    >
+                      3 Speakers
+                    </Button>
+                  </div>
+                </div>
+                {voicesData?.message && !voicesData.voices?.length && (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground mt-2">
+                    <AlertCircle className="w-4 h-4" />
+                    <span>{voicesData.message}</span>
+                    <Button variant="ghost" size="sm" onClick={() => refetchVoices()}>
+                      <RefreshCw className="w-3 h-3" />
+                    </Button>
+                  </div>
+                )}
+                {hasCustomVoices && (
+                  <Badge variant="secondary" className="mt-2">
+                    Custom voices available
+                  </Badge>
+                )}
               </CardHeader>
               <CardContent className="space-y-4">
-                <div>
-                  <Label className="mb-2 block">Number of Speakers</Label>
-                  <RadioGroup
-                    value={String(speakerCount)}
-                    onValueChange={(v) => setSpeakerCount(parseInt(v) as 2 | 3)}
-                    className="flex gap-4"
-                  >
-                    <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="2" id="speakers-2" data-testid="radio-speakers-2" />
-                      <Label htmlFor="speakers-2" className="cursor-pointer">2 Speakers</Label>
+                {speakers.map((speaker, index) => (
+                  <div key={index} className="flex gap-3 items-start">
+                    <div className="flex-1">
+                      <Label className="text-xs mb-1.5 block text-muted-foreground">Name</Label>
+                      <Input
+                        value={speaker.name}
+                        onChange={(e) => updateSpeaker(index, "name", e.target.value)}
+                        placeholder="Speaker name"
+                        data-testid={`input-speaker-${index}-name`}
+                      />
                     </div>
-                    <div className="flex items-center space-x-2">
-                      <RadioGroupItem value="3" id="speakers-3" data-testid="radio-speakers-3" />
-                      <Label htmlFor="speakers-3" className="cursor-pointer">3 Speakers</Label>
+                    <div className="flex-1">
+                      <Label className="text-xs mb-1.5 block text-muted-foreground">Voice</Label>
+                      <Select 
+                        value={speaker.voiceId} 
+                        onValueChange={(v) => updateSpeaker(index, "voiceId", v)}
+                      >
+                        <SelectTrigger data-testid={`select-speaker-${index}-voice`}>
+                          <SelectValue placeholder="Select voice" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {availableVoices.filter(v => v.type === "personal").length > 0 && (
+                            <>
+                              <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+                                Your Custom Voices
+                              </div>
+                              {availableVoices.filter(v => v.type === "personal").map((voice) => (
+                                <SelectItem key={voice.id} value={voice.id}>
+                                  <div className="flex items-center gap-2">
+                                    <Volume2 className="w-3 h-3" />
+                                    {voice.name}
+                                  </div>
+                                </SelectItem>
+                              ))}
+                              <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground mt-1">
+                                Standard Voices
+                              </div>
+                            </>
+                          )}
+                          {availableVoices.filter(v => v.type !== "personal").map((voice) => (
+                            <SelectItem key={voice.id} value={voice.id}>
+                              {voice.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
-                  </RadioGroup>
-                </div>
-
-                <div className="space-y-3">
-                  {speakers.map((speaker, index) => (
-                    <div key={index} className="flex gap-3 items-end">
-                      <div className="flex-1">
-                        <Label className="text-sm mb-1 block">Speaker {index + 1} Name</Label>
-                        <Input
-                          value={speaker.name}
-                          onChange={(e) => updateSpeaker(index, "name", e.target.value)}
-                          placeholder="Enter name"
-                          data-testid={`input-speaker-${index}-name`}
-                        />
-                      </div>
-                      <div className="flex-1">
-                        <Label className="text-sm mb-1 block">Voice</Label>
-                        <Select 
-                          value={speaker.voiceId} 
-                          onValueChange={(v) => updateSpeaker(index, "voiceId", v)}
-                        >
-                          <SelectTrigger data-testid={`select-speaker-${index}-voice`}>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {podcastVoices.map((voice) => (
-                              <SelectItem key={voice.id} value={voice.id}>
-                                {voice.name} - {voice.description}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                  </div>
+                ))}
               </CardContent>
             </Card>
 
@@ -375,13 +416,13 @@ export default function PodcastPage() {
               onClick={handleSubmit}
               disabled={createPodcastMutation.isPending}
               size="lg"
-              className="w-full"
+              className="w-full h-12"
               data-testid="button-generate"
             >
               {createPodcastMutation.isPending ? (
                 <>
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Creating Podcast...
+                  Creating...
                 </>
               ) : (
                 <>
@@ -396,108 +437,144 @@ export default function PodcastPage() {
             {/* Processing Status */}
             {isProcessing && progress && (
               <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    Processing
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex justify-between items-center">
-                    <span className="font-medium">{stageLabels[progress.stage]}</span>
-                    <Badge variant="secondary">{progress.progress}%</Badge>
+                <CardContent className="pt-6">
+                  <div className="space-y-6">
+                    {/* Stage Steps */}
+                    <div className="flex justify-between">
+                      {Object.entries(stageLabels).map(([key, label], index) => {
+                        const currentIndex = progress ? stageIcons[progress.stage] : 0;
+                        const isActive = stageIcons[key as PodcastStage] === currentIndex;
+                        const isComplete = stageIcons[key as PodcastStage] < currentIndex;
+                        
+                        return (
+                          <div key={key} className="flex flex-col items-center flex-1">
+                            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${
+                              isComplete ? "bg-primary text-primary-foreground" :
+                              isActive ? "bg-primary/20 text-primary border-2 border-primary" :
+                              "bg-muted text-muted-foreground"
+                            }`}>
+                              {isComplete ? "✓" : index + 1}
+                            </div>
+                            <span className={`text-xs mt-2 text-center ${isActive ? "font-medium" : "text-muted-foreground"}`}>
+                              {label}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    
+                    <Progress value={getOverallProgress()} className="h-2" />
+                    
+                    <div className="text-center">
+                      <p className="text-sm text-muted-foreground">{progress.message}</p>
+                    </div>
                   </div>
-                  <Progress value={progress.progress} />
-                  <p className="text-sm text-muted-foreground">{progress.message}</p>
                 </CardContent>
               </Card>
             )}
 
             {/* Error State */}
             {hasError && (
-              <Card className="border-destructive">
-                <CardHeader>
-                  <CardTitle className="text-destructive">Error</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-muted-foreground mb-4">
-                    {podcast?.errorMessage || "An error occurred while generating your podcast"}
-                  </p>
-                  <Button onClick={handleReset} variant="outline" data-testid="button-try-again">
-                    Try Again
-                  </Button>
+              <Card className="border-destructive/50">
+                <CardContent className="pt-6">
+                  <div className="flex items-start gap-3">
+                    <AlertCircle className="w-5 h-5 text-destructive mt-0.5" />
+                    <div className="flex-1">
+                      <h3 className="font-medium mb-1">Generation Failed</h3>
+                      <p className="text-sm text-muted-foreground mb-4">
+                        {podcast?.errorMessage || "An error occurred while generating your podcast"}
+                      </p>
+                      <Button onClick={handleReset} variant="outline" data-testid="button-try-again">
+                        Try Again
+                      </Button>
+                    </div>
+                  </div>
                 </CardContent>
               </Card>
             )}
 
             {/* Completed State */}
             {isCompleted && podcast && (
-              <Card>
-                <CardHeader>
-                  <CardTitle>{podcast.title}</CardTitle>
-                  <CardDescription>
-                    {podcast.scenes.length} scenes with {podcast.speakers.length} speakers
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {/* Audio Player */}
-                  <div className="flex items-center gap-4 p-4 bg-muted rounded-md">
-                    <Button 
-                      size="icon" 
-                      variant="default"
-                      onClick={togglePlayback}
-                      data-testid="button-play"
-                    >
-                      {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                    </Button>
-                    <audio
-                      ref={audioRef}
-                      src={`/api/podcasts/${podcast.id}/audio`}
-                      onEnded={() => setIsPlaying(false)}
-                      onPause={() => setIsPlaying(false)}
-                      onPlay={() => setIsPlaying(true)}
-                    />
-                    <span className="text-sm text-muted-foreground">
-                      {isPlaying ? "Playing..." : "Click to play"}
-                    </span>
-                    <div className="ml-auto">
-                      <a href={`/api/podcasts/${podcast.id}/download`}>
-                        <Button variant="outline" data-testid="button-download">
-                          <Download className="w-4 h-4 mr-2" />
-                          Download MP3
-                        </Button>
-                      </a>
+              <div className="space-y-6">
+                {/* Audio Player Card */}
+                <Card>
+                  <CardContent className="pt-6">
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-4 flex-wrap">
+                        <div>
+                          <h2 className="font-semibold text-lg">{podcast.title}</h2>
+                          <p className="text-sm text-muted-foreground">
+                            {podcast.scenes.length} scenes
+                          </p>
+                        </div>
+                        <div className="flex gap-2">
+                          <Button 
+                            size="icon"
+                            onClick={togglePlayback}
+                            data-testid="button-play"
+                          >
+                            {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                          </Button>
+                          <a href={`/api/podcasts/${podcast.id}/download`}>
+                            <Button variant="outline" data-testid="button-download">
+                              <Download className="w-4 h-4 mr-2" />
+                              Download
+                            </Button>
+                          </a>
+                        </div>
+                      </div>
+                      
+                      <audio
+                        ref={audioRef}
+                        src={`/api/podcasts/${podcast.id}/audio`}
+                        onEnded={() => setIsPlaying(false)}
+                        onPause={() => setIsPlaying(false)}
+                        onPlay={() => setIsPlaying(true)}
+                        controls
+                        className="w-full"
+                      />
                     </div>
-                  </div>
+                  </CardContent>
+                </Card>
 
-                  {/* Transcript */}
-                  <div>
-                    <h3 className="font-semibold mb-3">Transcript</h3>
-                    <div className="space-y-2 max-h-96 overflow-y-auto">
+                {/* Transcript */}
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <MessageSquare className="w-4 h-4" />
+                      Transcript
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-3 max-h-[400px] overflow-y-auto">
                       {podcast.scenes.map((scene, index) => (
                         <div 
                           key={scene.id} 
-                          className="p-3 rounded-md bg-muted/50"
+                          className="flex gap-3"
                           data-testid={`scene-${index}`}
                         >
-                          <span className="font-medium text-primary">{scene.speaker}:</span>{" "}
-                          <span className="text-muted-foreground">{scene.text}</span>
+                          <Badge variant="outline" className="shrink-0 h-6">
+                            {scene.speaker}
+                          </Badge>
+                          <p className="text-sm text-muted-foreground leading-relaxed">
+                            {scene.text}
+                          </p>
                         </div>
                       ))}
                     </div>
-                  </div>
+                  </CardContent>
+                </Card>
 
-                  {/* Create Another */}
-                  <Button 
-                    onClick={handleReset} 
-                    variant="outline" 
-                    className="w-full"
-                    data-testid="button-create-another"
-                  >
-                    Create Another Podcast
-                  </Button>
-                </CardContent>
-              </Card>
+                {/* Create Another */}
+                <Button 
+                  onClick={handleReset} 
+                  variant="outline" 
+                  className="w-full"
+                  data-testid="button-create-another"
+                >
+                  Create Another Podcast
+                </Button>
+              </div>
             )}
           </div>
         )}
