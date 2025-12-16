@@ -7,6 +7,9 @@ export interface AppSettings {
   qwenBaseUrl?: string;
   qwenModel?: string;
   qwenApiKey?: string;
+  scriptProvider: "gemini" | "groq";
+  groqApiKey?: string;
+  groqModel?: string;
 }
 
 const ENCRYPTION_KEY = process.env.CONFIG_SECRET || crypto.randomBytes(32).toString("hex").slice(0, 32);
@@ -16,6 +19,8 @@ let settings: AppSettings = {
   translationProvider: "openrouter",
   qwenBaseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
   qwenModel: "qwen2.5-vl-72b-instruct",
+  scriptProvider: "gemini",
+  groqModel: "llama-3.3-70b-versatile",
 };
 
 function encrypt(text: string): string {
@@ -61,6 +66,10 @@ export function getMaskedSettings() {
     hasOpenrouterKey: !!settings.openrouterApiKey || !!process.env.OPENROUTER_API_KEY,
     hasSpeechifyKey: !!settings.speechifyApiKey || !!process.env.SPEECHIFY_API_KEY,
     hasQwenKey: !!settings.qwenApiKey,
+    scriptProvider: settings.scriptProvider,
+    groqApiKey: maskApiKey(settings.groqApiKey),
+    groqModel: settings.groqModel,
+    hasGroqKey: !!settings.groqApiKey || !!process.env.GROQ_API_KEY,
   };
 }
 
@@ -83,6 +92,15 @@ export function updateSettings(updates: Partial<AppSettings>): void {
   if (updates.qwenApiKey !== undefined) {
     settings.qwenApiKey = updates.qwenApiKey || undefined;
   }
+  if (updates.scriptProvider !== undefined) {
+    settings.scriptProvider = updates.scriptProvider;
+  }
+  if (updates.groqApiKey !== undefined) {
+    settings.groqApiKey = updates.groqApiKey || undefined;
+  }
+  if (updates.groqModel !== undefined) {
+    settings.groqModel = updates.groqModel || undefined;
+  }
 }
 
 export function getOpenRouterApiKey(): string | undefined {
@@ -103,4 +121,15 @@ export function getQwenConfig() {
 
 export function getTranslationProvider(): "openrouter" | "qwen" {
   return settings.translationProvider;
+}
+
+export function getScriptProvider(): "gemini" | "groq" {
+  return settings.scriptProvider;
+}
+
+export function getGroqConfig() {
+  return {
+    apiKey: settings.groqApiKey || process.env.GROQ_API_KEY,
+    model: settings.groqModel || "llama-3.3-70b-versatile",
+  };
 }

@@ -1,6 +1,6 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { ArrowLeft, Settings as SettingsIcon, Eye, EyeOff, Check, AlertCircle } from "lucide-react";
+import { ArrowLeft, Settings as SettingsIcon, Eye, EyeOff, Check, AlertCircle, Sparkles, Globe } from "lucide-react";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -21,6 +21,10 @@ interface SettingsResponse {
   hasOpenrouterKey: boolean;
   hasSpeechifyKey: boolean;
   hasQwenKey: boolean;
+  scriptProvider: "gemini" | "groq";
+  groqApiKey: string | null;
+  groqModel?: string;
+  hasGroqKey: boolean;
 }
 
 const qwenModels = [
@@ -32,6 +36,14 @@ const qwenModels = [
   { value: "qvq-max", label: "QvQ Max" },
 ];
 
+const groqModels = [
+  { value: "llama-3.3-70b-versatile", label: "Llama 3.3 70B Versatile" },
+  { value: "llama-3.1-70b-versatile", label: "Llama 3.1 70B Versatile" },
+  { value: "llama-3.1-8b-instant", label: "Llama 3.1 8B Instant" },
+  { value: "mixtral-8x7b-32768", label: "Mixtral 8x7B" },
+  { value: "gemma2-9b-it", label: "Gemma 2 9B" },
+];
+
 export default function SettingsPage() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -39,6 +51,7 @@ export default function SettingsPage() {
   const [showOpenrouterKey, setShowOpenrouterKey] = useState(false);
   const [showSpeechifyKey, setShowSpeechifyKey] = useState(false);
   const [showQwenKey, setShowQwenKey] = useState(false);
+  const [showGroqKey, setShowGroqKey] = useState(false);
   
   const [openrouterApiKey, setOpenrouterApiKey] = useState("");
   const [speechifyApiKey, setSpeechifyApiKey] = useState("");
@@ -46,6 +59,9 @@ export default function SettingsPage() {
   const [qwenBaseUrl, setQwenBaseUrl] = useState("https://dashscope-intl.aliyuncs.com/compatible-mode/v1");
   const [qwenModel, setQwenModel] = useState("qwen2.5-vl-72b-instruct");
   const [qwenApiKey, setQwenApiKey] = useState("");
+  const [scriptProvider, setScriptProvider] = useState<"gemini" | "groq">("gemini");
+  const [groqApiKey, setGroqApiKey] = useState("");
+  const [groqModel, setGroqModel] = useState("llama-3.3-70b-versatile");
 
   const { data: settings, isLoading } = useQuery<SettingsResponse>({
     queryKey: ["/api/settings"],
@@ -54,11 +70,15 @@ export default function SettingsPage() {
   useEffect(() => {
     if (settings) {
       setTranslationProvider(settings.translationProvider);
+      setScriptProvider(settings.scriptProvider || "gemini");
       if (settings.qwenBaseUrl) {
         setQwenBaseUrl(settings.qwenBaseUrl);
       }
       if (settings.qwenModel) {
         setQwenModel(settings.qwenModel);
+      }
+      if (settings.groqModel) {
+        setGroqModel(settings.groqModel);
       }
     }
   }, [settings]);
@@ -88,6 +108,8 @@ export default function SettingsPage() {
       translationProvider,
       qwenBaseUrl,
       qwenModel,
+      scriptProvider,
+      groqModel,
     };
     
     if (openrouterApiKey) {
@@ -99,12 +121,16 @@ export default function SettingsPage() {
     if (qwenApiKey) {
       updates.qwenApiKey = qwenApiKey;
     }
+    if (groqApiKey) {
+      updates.groqApiKey = groqApiKey;
+    }
     
     saveSettingsMutation.mutate(updates);
     
     setOpenrouterApiKey("");
     setSpeechifyApiKey("");
     setQwenApiKey("");
+    setGroqApiKey("");
   };
 
   if (isLoading) {
@@ -134,15 +160,118 @@ export default function SettingsPage() {
           </div>
           <div>
             <h1 className="text-2xl font-bold">API Settings</h1>
-            <p className="text-muted-foreground">Configure your API keys for translation and voice generation</p>
+            <p className="text-muted-foreground">Configure your API keys for AI features</p>
           </div>
         </div>
 
         <div className="space-y-6">
+          {/* Script Generation Provider */}
           <Card className="p-6">
-            <h2 className="text-lg font-semibold mb-4">Translation Provider</h2>
+            <div className="flex items-center gap-2 mb-4">
+              <Sparkles className="w-5 h-5 text-primary" />
+              <h2 className="text-lg font-semibold">Script Generation Provider</h2>
+            </div>
             <p className="text-sm text-muted-foreground mb-4">
-              Choose which AI provider to use for translating your video narration.
+              Choose which AI provider to use for generating podcast scripts.
+            </p>
+            
+            <RadioGroup
+              value={scriptProvider}
+              onValueChange={(value) => setScriptProvider(value as "gemini" | "groq")}
+              className="space-y-4"
+            >
+              <div className="flex items-start gap-3 p-4 rounded-md border hover-elevate cursor-pointer">
+                <RadioGroupItem value="gemini" id="gemini" data-testid="radio-gemini" />
+                <div className="flex-1">
+                  <Label htmlFor="gemini" className="font-medium cursor-pointer">Gemini (Default)</Label>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Google's Gemini 2.0 Flash model. Fast and reliable script generation.
+                  </p>
+                </div>
+                <Check className="w-5 h-5 text-green-500 flex-shrink-0" />
+              </div>
+              
+              <div className="flex items-start gap-3 p-4 rounded-md border hover-elevate cursor-pointer">
+                <RadioGroupItem value="groq" id="groq" data-testid="radio-groq" />
+                <div className="flex-1">
+                  <Label htmlFor="groq" className="font-medium cursor-pointer">Groq (Llama)</Label>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Ultra-fast inference with Llama models via Groq's LPU technology.
+                  </p>
+                </div>
+                {settings?.hasGroqKey && (
+                  <Check className="w-5 h-5 text-green-500 flex-shrink-0" />
+                )}
+              </div>
+            </RadioGroup>
+          </Card>
+
+          {/* Groq Settings */}
+          {scriptProvider === "groq" && (
+            <Card className="p-6">
+              <h2 className="text-lg font-semibold mb-4">Groq Settings</h2>
+              <p className="text-sm text-muted-foreground mb-4">
+                Get your API key from <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" className="text-primary underline">console.groq.com/keys</a>
+              </p>
+              
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="groq-model">Model</Label>
+                  <Select value={groqModel} onValueChange={setGroqModel}>
+                    <SelectTrigger data-testid="select-groq-model">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {groqModels.map((model) => (
+                        <SelectItem key={model.value} value={model.value}>
+                          {model.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="groq-key">API Key</Label>
+                  <div className="flex gap-2">
+                    <div className="relative flex-1">
+                      <Input
+                        id="groq-key"
+                        type={showGroqKey ? "text" : "password"}
+                        placeholder={settings?.groqApiKey || "gsk_..."}
+                        value={groqApiKey}
+                        onChange={(e) => setGroqApiKey(e.target.value)}
+                        data-testid="input-groq-key"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="absolute right-0 top-0"
+                        onClick={() => setShowGroqKey(!showGroqKey)}
+                      >
+                        {showGroqKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </Button>
+                    </div>
+                  </div>
+                  {settings?.hasGroqKey && (
+                    <p className="text-sm text-green-600 flex items-center gap-1">
+                      <Check className="w-4 h-4" /> Key configured (showing masked value)
+                    </p>
+                  )}
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {/* Translation Provider */}
+          <Card className="p-6">
+            <div className="flex items-center gap-2 mb-4">
+              <Globe className="w-5 h-5 text-primary" />
+              <h2 className="text-lg font-semibold">Translation Provider</h2>
+            </div>
+            <p className="text-sm text-muted-foreground mb-4">
+              Choose which AI provider to use for translating video narration.
             </p>
             
             <RadioGroup

@@ -1,5 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
 import type { PodcastScene, PodcastSpeaker } from "@shared/schema";
+import { getScriptProvider, getGroqConfig } from "./settings";
 
 const ai = new GoogleGenAI({
   apiKey: process.env.AI_INTEGRATIONS_GEMINI_API_KEY || "",
@@ -13,11 +14,11 @@ interface ScriptGenerationResult {
   scenes: PodcastScene[];
 }
 
-export async function generatePodcastScript(
+function buildScriptPrompt(
   topic: string,
   speakers: PodcastSpeaker[],
   conversationStyle: "casual" | "informative" | "humorous" | "professional"
-): Promise<ScriptGenerationResult> {
+): string {
   const speakerNames = speakers.map(s => s.name).join(", ");
   const speakerCount = speakers.length;
 
@@ -28,7 +29,7 @@ export async function generatePodcastScript(
     professional: "formal and authoritative, like news anchors",
   };
 
-  const prompt = `You are a podcast script generator. Create a natural dialogue between ${speakerCount} speakers (${speakerNames}) on the topic: "${topic}".
+  return `You are a podcast script generator. Create a natural dialogue between ${speakerCount} speakers (${speakerNames}) on the topic: "${topic}".
 
 STYLE: ${styleDescriptions[conversationStyle]}
 
@@ -49,53 +50,12 @@ OUTPUT FORMAT (strict JSON only):
     {"id": "2", "speaker": "${speakers[1]?.name || 'Host2'}", "text": "Response..."}
   ]
 }`;
-
-  try {
-    const response = await ai.models.generateContent({
-      model: "gemini-2.0-flash",
-      contents: prompt,
-    });
-
-    const text = response.text?.trim() || "";
-    
-    // Clean up any markdown formatting
-    let jsonStr = text;
-    if (jsonStr.startsWith("```json")) {
-      jsonStr = jsonStr.slice(7);
-    } else if (jsonStr.startsWith("```")) {
-      jsonStr = jsonStr.slice(3);
-    }
-    if (jsonStr.endsWith("```")) {
-      jsonStr = jsonStr.slice(0, -3);
-    }
-    jsonStr = jsonStr.trim();
-
-    const result = JSON.parse(jsonStr) as ScriptGenerationResult;
-    
-    // Validate and ensure speaker names match
-    const validSpeakerNames = speakers.map(s => s.name);
-    result.scenes = result.scenes.map((scene, idx) => ({
-      id: String(idx + 1),
-      speaker: validSpeakerNames.includes(scene.speaker) 
-        ? scene.speaker 
-        : validSpeakerNames[idx % validSpeakerNames.length],
-      text: scene.text,
-    }));
-
-    return result;
-  } catch (error) {
-    console.error("Script generation error:", error);
-    throw new Error(`Failed to generate podcast script: ${error instanceof Error ? error.message : "Unknown error"}`);
-  }
 }
 
-export async function parseExistingScript(
-  script: string,
-  speakers: PodcastSpeaker[]
-): Promise<ScriptGenerationResult> {
+function buildParsePrompt(script: string, speakers: PodcastSpeaker[]): string {
   const speakerNames = speakers.map(s => s.name).join(", ");
 
-  const prompt = `You are a script parser. Convert the following script into a structured podcast format.
+  return `You are a script parser. Convert the following script into a structured podcast format.
 
 SPEAKERS: ${speakerNames}
 
@@ -116,39 +76,109 @@ OUTPUT FORMAT (strict JSON only):
     {"id": "2", "speaker": "SpeakerName", "text": "Response..."}
   ]
 }`;
+}
+
+function cleanJsonResponse(text: string): string {
+  let jsonStr = text.trim();
+  if (jsonStr.startsWith("```json")) {
+    jsonStr = jsonStr.slice(7);
+  } else if (jsonStr.startsWith("```")) {
+    jsonStr = jsonStr.slice(3);
+  }
+  if (jsonStr.endsWith("```")) {
+    jsonStr = jsonStr.slice(0, -3);
+  }
+  return jsonStr.trim();
+}
+
+function validateScenes(scenes: PodcastScene[], speakers: PodcastSpeaker[]): PodcastScene[] {
+  const validSpeakerNames = speakers.map(s => s.name);
+  return scenes.map((scene, idx) => ({
+    id: String(idx + 1),
+    speaker: validSpeakerNames.includes(scene.speaker) 
+      ? scene.speaker 
+      : validSpeakerNames[idx % validSpeakerNames.length],
+    text: scene.text,
+  }));
+}
+
+async function generateWithGemini(prompt: string): Promise<string> {
+  const response = await ai.models.generateContent({
+    model: "gemini-2.0-flash",
+    contents: prompt,
+  });
+  return response.text?.trim() || "";
+}
+
+async function generateWithGroq(prompt: string): Promise<string> {
+  const config = getGroqConfig();
+  
+  if (!config.apiKey) {
+    throw new Error("Groq API key not configured. Please add it in Settings or set GROQ_API_KEY environment variable.");
+  }
+
+  const response = await globalThis.fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": `Bearer ${config.apiKey}`,
+    },
+    body: JSON.stringify({
+      model: config.model,
+      messages: [{ role: "user", content: prompt }],
+      temperature: 0.7,
+    }),
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Groq API error: ${error}`);
+  }
+
+  const data = await response.json();
+  return data.choices?.[0]?.message?.content?.trim() || "";
+}
+
+async function generateText(prompt: string): Promise<string> {
+  const provider = getScriptProvider();
+  
+  if (provider === "groq") {
+    return generateWithGroq(prompt);
+  }
+  
+  return generateWithGemini(prompt);
+}
+
+export async function generatePodcastScript(
+  topic: string,
+  speakers: PodcastSpeaker[],
+  conversationStyle: "casual" | "informative" | "humorous" | "professional"
+): Promise<ScriptGenerationResult> {
+  const prompt = buildScriptPrompt(topic, speakers, conversationStyle);
 
   try {
-    const response = await ai.models.generateContent({
-      model: "gemini-2.0-flash",
-      contents: prompt,
-    });
-
-    const text = response.text?.trim() || "";
-    
-    // Clean up markdown
-    let jsonStr = text;
-    if (jsonStr.startsWith("```json")) {
-      jsonStr = jsonStr.slice(7);
-    } else if (jsonStr.startsWith("```")) {
-      jsonStr = jsonStr.slice(3);
-    }
-    if (jsonStr.endsWith("```")) {
-      jsonStr = jsonStr.slice(0, -3);
-    }
-    jsonStr = jsonStr.trim();
-
+    const text = await generateText(prompt);
+    const jsonStr = cleanJsonResponse(text);
     const result = JSON.parse(jsonStr) as ScriptGenerationResult;
-    
-    // Validate speaker names
-    const validSpeakerNames = speakers.map(s => s.name);
-    result.scenes = result.scenes.map((scene, idx) => ({
-      id: String(idx + 1),
-      speaker: validSpeakerNames.includes(scene.speaker) 
-        ? scene.speaker 
-        : validSpeakerNames[idx % validSpeakerNames.length],
-      text: scene.text,
-    }));
+    result.scenes = validateScenes(result.scenes, speakers);
+    return result;
+  } catch (error) {
+    console.error("Script generation error:", error);
+    throw new Error(`Failed to generate podcast script: ${error instanceof Error ? error.message : "Unknown error"}`);
+  }
+}
 
+export async function parseExistingScript(
+  script: string,
+  speakers: PodcastSpeaker[]
+): Promise<ScriptGenerationResult> {
+  const prompt = buildParsePrompt(script, speakers);
+
+  try {
+    const text = await generateText(prompt);
+    const jsonStr = cleanJsonResponse(text);
+    const result = JSON.parse(jsonStr) as ScriptGenerationResult;
+    result.scenes = validateScenes(result.scenes, speakers);
     return result;
   } catch (error) {
     console.error("Script parsing error:", error);
