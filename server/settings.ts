@@ -1,5 +1,11 @@
 import crypto from "crypto";
 
+export interface CustomVoice {
+  id: string;
+  voiceId: string;
+  name: string;
+}
+
 export interface AppSettings {
   openrouterApiKey?: string;
   speechifyApiKey?: string;
@@ -10,6 +16,7 @@ export interface AppSettings {
   scriptProvider: "gemini" | "groq";
   groqApiKey?: string;
   groqModel?: string;
+  customVoices: CustomVoice[];
 }
 
 const ENCRYPTION_KEY = process.env.CONFIG_SECRET || crypto.randomBytes(32).toString("hex").slice(0, 32);
@@ -21,6 +28,7 @@ let settings: AppSettings = {
   qwenModel: "qwen2.5-vl-72b-instruct",
   scriptProvider: "gemini",
   groqModel: "llama-3.3-70b-versatile",
+  customVoices: [],
 };
 
 function encrypt(text: string): string {
@@ -132,4 +140,24 @@ export function getGroqConfig() {
     apiKey: settings.groqApiKey || process.env.GROQ_API_KEY,
     model: settings.groqModel || "llama-3.3-70b-versatile",
   };
+}
+
+export function getCustomVoices(): CustomVoice[] {
+  return settings.customVoices || [];
+}
+
+export function addCustomVoice(voiceId: string, name: string): CustomVoice {
+  const id = crypto.randomUUID();
+  const voice: CustomVoice = { id, voiceId, name };
+  settings.customVoices.push(voice);
+  return voice;
+}
+
+export function removeCustomVoice(id: string): boolean {
+  const index = settings.customVoices.findIndex(v => v.id === id);
+  if (index !== -1) {
+    settings.customVoices.splice(index, 1);
+    return true;
+  }
+  return false;
 }

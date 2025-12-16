@@ -1,8 +1,8 @@
-# VoiceOver AI - Video Narration Translator & Podcast Generator
+# VociStream - Video Narration Translator & Podcast Generator
 
 ## Overview
 
-VoiceOver AI is an AI-powered media production platform with two main features:
+VociStream is an AI-powered media production platform with two main features:
 
 1. **Video Narration Translation**: Upload videos in any language and convert spoken narration into another language using AI-generated voice-over. The app focuses on voice replacement (not lip synchronization), creating smooth, natural narration in the target language while preserving original visuals.
 

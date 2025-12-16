@@ -55,7 +55,7 @@ export function AppSidebar() {
           <div className="w-8 h-8 bg-primary rounded-md flex items-center justify-center">
             <Sparkles className="w-5 h-5 text-primary-foreground" />
           </div>
-          <span className="font-semibold text-lg">VoiceOver AI</span>
+          <span className="font-semibold text-lg">VociStream</span>
         </Link>
       </SidebarHeader>
       <SidebarContent>

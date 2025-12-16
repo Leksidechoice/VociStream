@@ -35,7 +35,7 @@ export default function DashboardPage() {
           <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
             <Sparkles className="w-5 h-5 text-primary" />
           </div>
-          <h1 className="text-2xl font-bold">Welcome to VoiceOver AI</h1>
+          <h1 className="text-2xl font-bold">Welcome to VociStream</h1>
         </div>
         <p className="text-muted-foreground">
           AI-powered video translation and podcast generation platform

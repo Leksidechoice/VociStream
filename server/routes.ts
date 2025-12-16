@@ -8,7 +8,7 @@ import { randomUUID } from "crypto";
 import { storage } from "./storage";
 import { processVideo } from "./videoProcessor";
 import { createProjectSchema, createPodcastSchema, type ProcessingStage, type VoiceStyle, type ProcessingProgress, type PodcastStage } from "@shared/schema";
-import { getMaskedSettings, updateSettings, type AppSettings, getSpeechifyApiKey } from "./settings";
+import { getMaskedSettings, updateSettings, type AppSettings, getSpeechifyApiKey, getCustomVoices, addCustomVoice, removeCustomVoice } from "./settings";
 import { podcastStorage } from "./podcastStorage";
 import { processPodcast } from "./podcastProcessor";
 
@@ -404,6 +404,49 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching voices:", error);
       res.json({ voices: [], message: "Error fetching voices" });
+    }
+  });
+
+  // Custom voices endpoints
+  app.get("/api/custom-voices", async (req, res) => {
+    try {
+      const voices = getCustomVoices();
+      res.json({ voices });
+    } catch (error) {
+      console.error("Error fetching custom voices:", error);
+      res.status(500).json({ message: "Failed to fetch custom voices" });
+    }
+  });
+
+  app.post("/api/custom-voices", async (req, res) => {
+    try {
+      const { voiceId, name } = req.body;
+      
+      if (!voiceId || typeof voiceId !== "string") {
+        return res.status(400).json({ message: "Voice ID is required" });
+      }
+      if (!name || typeof name !== "string") {
+        return res.status(400).json({ message: "Name is required" });
+      }
+
+      const voice = addCustomVoice(voiceId.trim(), name.trim());
+      res.json(voice);
+    } catch (error) {
+      console.error("Error adding custom voice:", error);
+      res.status(500).json({ message: "Failed to add custom voice" });
+    }
+  });
+
+  app.delete("/api/custom-voices/:id", async (req, res) => {
+    try {
+      const success = removeCustomVoice(req.params.id);
+      if (!success) {
+        return res.status(404).json({ message: "Custom voice not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error removing custom voice:", error);
+      res.status(500).json({ message: "Failed to remove custom voice" });
     }
   });
 

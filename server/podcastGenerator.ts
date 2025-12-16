@@ -104,7 +104,7 @@ function validateScenes(scenes: PodcastScene[], speakers: PodcastSpeaker[]): Pod
 
 async function generateWithGemini(prompt: string): Promise<string> {
   const response = await ai.models.generateContent({
-    model: "gemini-2.0-flash",
+    model: "gemini-1.5-flash",
     contents: prompt,
   });
   return response.text?.trim() || "";
