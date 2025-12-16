@@ -1,0 +1,107 @@
+I want to build an AI-powered application that allows users to upload a video in any language and convert its spoken narration into another language using AI-generated voice narration.
+
+The app focuses on voice-over replacement, not lip synchronization. The goal is to create a smooth, natural narration in the target language while keeping the original visuals unchanged.
+
+Additionally, the app can remove existing subtitles from the video so the final output looks clean and professional.
+
+Core Workflow
+
+Video Upload
+Users upload a video file containing spoken narration in any language.
+
+Audio Extraction & Transcription
+
+The app extracts the audio track from the video.
+
+AI speech recognition converts the narration into text with high accuracy.
+
+Subtitle Detection & Removal (Optional)
+
+If the video contains burned-in subtitles, the app detects and removes them.
+
+If subtitles are embedded or external, they are stripped from the video.
+
+Users can choose whether to keep or remove subtitles.
+
+Language Translation
+
+The transcribed narration is translated into the selected target language.
+
+Translation focuses on clarity, tone, and storytelling flow, not literal translation.
+
+AI Narration Generation
+
+The translated text is converted into a natural-sounding AI voice.
+
+Users can select narration style (neutral, documentary, energetic, calm).
+
+The narration is automatically timed to match the original pacing.
+
+Final Video Assembly
+
+The original audio narration is replaced with the new AI narration.
+
+Background music and sound effects are preserved where possible.
+
+The final video is exported in high quality.
+
+Key Features
+
+🎙️ Narration-only dubbing (no lip-sync)
+
+🌍 Multi-language translation
+
+🧹 Automatic subtitle removal
+
+🎧 Clean audio replacement
+
+📹 Original visuals preserved
+
+🗣️ Multiple AI voice options
+
+🧾 Optional subtitle regeneration in the new language
+
+⚡ Fast processing for short & long videos
+
+Subtitle Removal Explained (Important Detail)
+
+The app supports:
+
+External subtitle files (.SRT, .VTT) → fully removed
+
+Embedded subtitles → stripped during re-encoding
+
+Burned-in subtitles (hardcoded text) → detected and removed using AI-based text removal
+
+This ensures the final video does not display the original language subtitles, unless the user chooses to add new ones.
+
+Example Use Case
+
+A user uploads a Spanish narrated video with hardcoded Spanish subtitles.
+They select English narration and choose to remove subtitles.
+
+The app outputs:
+
+The same video visuals
+
+Clean video with no old subtitles
+
+Smooth English voice-over narration
+
+Ready for YouTube, TikTok, or online courses.
+
+MVP Scope (Simple Version)
+
+Video upload
+
+Speech transcription
+
+Translation
+
+AI narration
+
+Subtitle removal
+
+Final export
+
+(No lip-sync, no voice cloning — clean and focused)
