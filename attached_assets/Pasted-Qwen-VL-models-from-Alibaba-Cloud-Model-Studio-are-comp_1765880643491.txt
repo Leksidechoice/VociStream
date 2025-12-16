@@ -1,0 +1,151 @@
+Qwen-VL models from Alibaba Cloud Model Studio are compatible with OpenAI API specifications. To migrate your existing OpenAI applications to Model Studio, you only need to modify the following three parameters:
+
+Update the base_url parameter to https://dashscope-intl.aliyuncs.com/compatible-mode/v1.
+
+If you use a model in the China (Beijing) region, you must replace the URL with https://dashscope.aliyuncs.com/compatible-mode/v1.
+Replace the api_key with your Model Studio API key.
+
+Update the model parameter to use one of the following models:
+
+
+
+Type
+
+Model
+
+Qwen
+
+qvq-max
+
+qvq-max-latest
+
+qvq-max-2025-03-25
+
+qwen-vl-max
+
+qwen-vl-plus
+
+Qwen open source series
+
+qwen2.5-vl-72b-instruct 
+
+qwen2.5-vl-32b-instruct
+
+qwen2.5-vl-7b-instruct
+
+qwen2.5-vl-3b-instruct
+
+Call models
+Sample request
+This section provides examples of stream calls in Python (OpenAI SDK and LangChain_OpenAI SDK) and curl (HTTP). For more examples in other programming languages or with different input methods, see Visual understanding request examples.
+
+OpenAI SDK
+ 
+from openai import OpenAI
+import os
+
+
+def get_response():
+    client = OpenAI(
+        api_key=os.getenv("DASHSCOPE_API_KEY"),
+        # Set the base_url to the DashScope endpoint. If you are using a model in the China (Beijing) region, replace the URL with: https://dashscope.aliyuncs.com/compatible-mode/v1
+        base_url="https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+    )
+    completion = client.chat.completions.create(
+        model="qwen-vl-plus",
+        messages=[
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "What is this"
+                },
+                {
+                  "type": "image_url",
+                  "image_url": {
+                    "url": "https://dashscope.oss-cn-beijing.aliyuncs.com/images/dog_and_girl.jpeg"
+                  }
+                }
+              ]
+            }
+          ],
+        stream=True,
+        stream_options={"include_usage":True}
+        )
+    for chunk in completion:
+        print(chunk.model_dump())
+
+if __name__=='__main__':
+    get_response()
+After you run the code, the following result is returned:
+
+ 
+{'id': 'chatcmpl-6cf91cc7-1121-9977-b4bc-5e7d1fbfd693', 'choices': [{'delta': {'content': '', 'function_call': None, 'role': 'assistant', 'tool_calls': None}, 'finish_reason': None, 'index': 0, 'logprobs': None}], 'created': 1721823365, 'model': 'qwen-vl-plus', 'object': 'chat.completion.chunk', 'service_tier': None, 'system_fingerprint': None, 'usage': None}
+{'id': 'chatcmpl-6cf91cc7-1121-9977-b4bc-5e7d1fbfd693', 'choices': [{'delta': {'content': 'In the', 'function_call': None, 'role': None, 'tool_calls': None}, 'finish_reason': None, 'index': 0, 'logprobs': None}], 'created': 1721823365, 'model': 'qwen-vl-plus', 'object': 'chat.completion.chunk', 'service_tier': None, 'system_fingerprint': None, 'usage': None}
+{'id': 'chatcmpl-6cf91cc7-1121-9977-b4bc-5e7d1fbfd693', 'choices': [{'delta': {'content': ' picture,', 'function_call': None, 'role': None, 'tool_calls': None}, 'finish_reason': None, 'index': 0, 'logprobs': None}], 'created': 1721823365, 'model': 'qwen-vl-plus', 'object': 'chat.completion.chunk', 'service_tier': None, 'system_fingerprint': None, 'usage': None}
+{'id': 'chatcmpl-6cf91cc7-1121-9977-b4bc-5e7d1fbfd693', 'choices': [{'delta': {'content': ' a woman', 'function_call': None, 'role': None, 'tool_calls': None}, 'finish_reason': None, 'index': 0, 'logprobs': None}], 'created': 1721823365, 'model': 'qwen-vl-plus', 'object': 'chat.completion.chunk', 'service_tier': None, 'system_fingerprint': None, 'usage': None}
+{'id': 'chatcmpl-6cf91cc7-1121-9977-b4bc-5e7d1fbfd693', 'choices': [{'delta': {'content': ' and her dog are', 'function_call': None, 'role': None, 'tool_calls': None}, 'finish_reason': None, 'index': 0, 'logprobs': None}], 'created': 1721823365, 'model': 'qwen-vl-plus', 'object': 'chat.completion.chunk', 'service_tier': None, 'system_fingerprint': None, 'usage': None}
+{'id': 'chatcmpl-6cf91cc7-1121-9977-b4bc-5e7d1fbfd693', 'choices': [{'delta': {'content': ' interacting on the beach. The dog is sitting on the ground,', 'function_call': None, 'role': None, 'tool_calls': None}, 'finish_reason': None, 'index': 0, 'logprobs': None}], 'created': 1721823365, 'model': 'qwen-vl-plus', 'object': 'chat.completion.chunk', 'service_tier': None, 'system_fingerprint': None, 'usage': None}
+{'id': 'chatcmpl-6cf91cc7-1121-9977-b4bc-5e7d1fbfd693', 'choices': [{'delta': {'content': ' extending its paw as if to shake hands or give', 'function_call': None, 'role': None, 'tool_calls': None}, 'finish_reason': None, 'index': 0, 'logprobs': None}], 'created': 1721823365, 'model': 'qwen-vl-plus', 'object': 'chat.completion.chunk', 'service_tier': None, 'system_fingerprint': None, 'usage': None}
+{'id': 'chatcmpl-6cf91cc7-1121-9977-b4bc-5e7d1fbfd693', 'choices': [{'delta': {'content': ' a high five. The woman is wearing a plaid', 'function_call': None, 'role': None, 'tool_calls': None}, 'finish_reason': None, 'index': 0, 'logprobs': None}], 'created': 1721823365, 'model': 'qwen-vl-plus', 'object': 'chat.completion.chunk', 'service_tier': None, 'system_fingerprint': None, 'usage': None}
+{'id': 'chatcmpl-6cf91cc7-1121-9977-b4bc-5e7d1fbfd693', 'choices': [{'delta': {'content': ' shirt and seems to be having an intimate', 'function_call': None, 'role': None, 'tool_calls': None}, 'finish_reason': None, 'index': 0, 'logprobs': None}], 'created': 1721823365, 'model': 'qwen-vl-plus', 'object': 'chat.completion.chunk', 'service_tier': None, 'system_fingerprint': None, 'usage': None}
+{'id': 'chatcmpl-6cf91cc7-1121-9977-b4bc-5e7d1fbfd693', 'choices': [{'delta': {'content': ' interaction with the dog, and is smiling.', 'function_call': None, 'role': None, 'tool_calls': None}, 'finish_reason': None, 'index': 0, 'logprobs': None}], 'created': 1721823365, 'model': 'qwen-vl-plus', 'object': 'chat.completion.chunk', 'service_tier': None, 'system_fingerprint': None, 'usage': None}
+{'id': 'chatcmpl-6cf91cc7-1121-9977-b4bc-5e7d1fbfd693', 'choices': [{'delta': {'content': ' The background is the ocean and the sky at sunrise or', 'function_call': None, 'role': None, 'tool_calls': None}, 'finish_reason': None, 'index': 0, 'logprobs': None}], 'created': 1721823365, 'model': 'qwen-vl-plus', 'object': 'chat.completion.chunk', 'service_tier': None, 'system_fingerprint': None, 'usage': None}
+{'id': 'chatcmpl-6cf91cc7-1121-9977-b4bc-5e7d1fbfd693', 'choices': [{'delta': {'content': ' sunset. This is', 'function_call': None, 'role': None, 'tool_calls': None}, 'finish_reason': None, 'index': 0, 'logprobs': None}], 'created': 1721823365, 'model': 'qwen-vl-plus', 'object': 'chat.completion.chunk', 'service_tier': None, 'system_fingerprint': None, 'usage': None}
+{'id': 'chatcmpl-6cf91cc7-1121-9977-b4bc-5e7d1fbfd693', 'choices': [{'delta': {'content': ' a picture that depicts a warm moment between a person and a pet', 'function_call': None, 'role': None, 'tool_calls': None}, 'finish_reason': None, 'index': 0, 'logprobs': None}], 'created': 1721823365, 'model': 'qwen-vl-plus', 'object': 'chat.completion.chunk', 'service_tier': None, 'system_fingerprint': None, 'usage': None}
+{'id': 'chatcmpl-6cf91cc7-1121-9977-b4bc-5e7d1fbfd693', 'choices': [{'delta': {'content': '.', 'function_call': None, 'role': None, 'tool_calls': None}, 'finish_reason': 'stop', 'index': 0, 'logprobs': None}], 'created': 1721823365, 'model': 'qwen-vl-plus', 'object': 'chat.completion.chunk', 'service_tier': None, 'system_fingerprint': None, 'usage': None}
+{'id': 'chatcmpl-6cf91cc7-1121-9977-b4bc-5e7d1fbfd693', 'choices': [], 'created': 1721823365, 'model': 'qwen-vl-plus', 'object': 'chat.completion.chunk', 'service_tier': None, 'system_fingerprint': None, 'usage': {'completion_tokens': 75, 'prompt_tokens': 1276, 'total_tokens': 1351}}
+langchain_openai SDK
+Prerequisites
+Make sure that a Python environment is installed on your computer.
+
+Run the following command to install the langchain_openai SDK.
+
+ 
+# If the following command fails, replace pip with pip3.
+pip install -U langchain_openai
+Activate Alibaba Cloud Model Studio and obtain an API key. See Create an API key for instructions.
+
+We recommend that you configure the API key as an environment variable to reduce the risk of API key leaks. For more information, see Configure an API key as an environment variable. You can also hardcode the API key in your code, but this increases the risk of leaks.
+
+Usage
+The following examples demonstrate how to use Qwen-VL with the langchain_openai SDK.
+
+Non-stream
+Use the invoke method for non-streaming output, as shown in the following sample code:
+
+ 
+from langchain_openai import ChatOpenAI
+import os
+
+def get_response():
+    llm = ChatOpenAI(
+      # If you have not configured an environment variable, replace the variable with your API key here.
+      api_key=os.getenv("DASHSCOPE_API_KEY"),
+      # Set the base_url to the DashScope endpoint. If you are using a model in the China (Beijing) region, replace the URL with: https://dashscope.aliyuncs.com/compatible-mode/v1.
+      base_url="https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+      model="qwen-vl-plus",
+      )
+    messages= [
+            {
+              "role": "user",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "What is this"
+                },
+                {
+                  "type": "image_url",
+                  "image_url": {
+                    "url": "https://dashscope.oss-cn-beijing.aliyuncs.com/images/dog_and_girl.jpeg"
+                  }
+                }
+              ]
+            }
+          ]
+    response = llm.invoke(messages)
+    print(response.json())
+
+if __name__ == "__main__":
+    get_response()

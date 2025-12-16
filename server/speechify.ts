@@ -1,5 +1,6 @@
 import pRetry from "p-retry";
 import type { VoiceStyle } from "@shared/schema";
+import { getSpeechifyApiKey } from "./settings";
 
 const SPEECHIFY_API_URL = "https://api.sws.speechify.com/v1/audio/speech";
 
@@ -30,10 +31,10 @@ export async function generateSpeech(
   targetLanguage: string,
   voiceStyle: VoiceStyle
 ): Promise<Buffer> {
-  const apiKey = process.env.SPEECHIFY_API_KEY;
+  const apiKey = getSpeechifyApiKey();
 
   if (!apiKey) {
-    throw new Error("SPEECHIFY_API_KEY is not configured. Please add your Speechify API key in the Secrets tab.");
+    throw new Error("SPEECHIFY_API_KEY is not configured. Please add your Speechify API key in Settings or the Secrets tab.");
   }
 
   const styleConfig = voiceStyleMap[voiceStyle];
@@ -88,7 +89,7 @@ export async function generateSpeech(
 }
 
 export async function getAvailableVoices(): Promise<Array<{ id: string; name: string; language: string }>> {
-  const apiKey = process.env.SPEECHIFY_API_KEY;
+  const apiKey = getSpeechifyApiKey();
 
   if (!apiKey) {
     return [];

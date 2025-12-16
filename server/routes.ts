@@ -8,6 +8,7 @@ import { randomUUID } from "crypto";
 import { storage } from "./storage";
 import { processVideo } from "./videoProcessor";
 import { createProjectSchema, type ProcessingStage, type VoiceStyle, type ProcessingProgress } from "@shared/schema";
+import { getMaskedSettings, updateSettings, type AppSettings } from "./settings";
 
 const UPLOAD_DIR = "/tmp/voiceover-ai/uploads";
 
@@ -283,6 +284,50 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error deleting project:", error);
       res.status(500).json({ message: "Failed to delete project" });
+    }
+  });
+
+  app.get("/api/settings", (req, res) => {
+    try {
+      const settings = getMaskedSettings();
+      res.json(settings);
+    } catch (error) {
+      console.error("Error fetching settings:", error);
+      res.status(500).json({ message: "Failed to fetch settings" });
+    }
+  });
+
+  app.put("/api/settings", (req, res) => {
+    try {
+      const updates: Partial<AppSettings> = {};
+      
+      if (req.body.openrouterApiKey !== undefined) {
+        updates.openrouterApiKey = req.body.openrouterApiKey || undefined;
+      }
+      if (req.body.speechifyApiKey !== undefined) {
+        updates.speechifyApiKey = req.body.speechifyApiKey || undefined;
+      }
+      if (req.body.translationProvider !== undefined) {
+        if (!["openrouter", "qwen"].includes(req.body.translationProvider)) {
+          return res.status(400).json({ message: "Invalid translation provider" });
+        }
+        updates.translationProvider = req.body.translationProvider;
+      }
+      if (req.body.qwenBaseUrl !== undefined) {
+        updates.qwenBaseUrl = req.body.qwenBaseUrl || undefined;
+      }
+      if (req.body.qwenModel !== undefined) {
+        updates.qwenModel = req.body.qwenModel || undefined;
+      }
+      if (req.body.qwenApiKey !== undefined) {
+        updates.qwenApiKey = req.body.qwenApiKey || undefined;
+      }
+
+      updateSettings(updates);
+      res.json(getMaskedSettings());
+    } catch (error) {
+      console.error("Error updating settings:", error);
+      res.status(500).json({ message: "Failed to update settings" });
     }
   });
 

@@ -1,8 +1,22 @@
-import type { VideoProject, ProcessingStage, VoiceStyle } from "@shared/schema";
+import type { VideoProject, VoiceStyle } from "@shared/schema";
 import { randomUUID } from "crypto";
 
+type CreateProjectInput = {
+  filename: string;
+  originalPath: string;
+  duration: number;
+  fileSize: number;
+  sourceLanguage?: string | null;
+  targetLanguage: string;
+  voiceStyle: VoiceStyle;
+  removeSubtitles: boolean;
+  status?: string;
+  currentStage?: string | null;
+  stageProgress?: number;
+};
+
 export interface IStorage {
-  createProject(project: Omit<VideoProject, "id" | "createdAt" | "updatedAt">): Promise<VideoProject>;
+  createProject(project: CreateProjectInput): Promise<VideoProject>;
   getProject(id: string): Promise<VideoProject | undefined>;
   updateProject(id: string, updates: Partial<VideoProject>): Promise<VideoProject | undefined>;
   deleteProject(id: string): Promise<boolean>;
@@ -16,14 +30,27 @@ export class MemStorage implements IStorage {
     this.projects = new Map();
   }
 
-  async createProject(
-    project: Omit<VideoProject, "id" | "createdAt" | "updatedAt">
-  ): Promise<VideoProject> {
+  async createProject(project: CreateProjectInput): Promise<VideoProject> {
     const id = randomUUID();
     const now = new Date();
     const newProject: VideoProject = {
-      ...project,
       id,
+      filename: project.filename,
+      originalPath: project.originalPath,
+      processedPath: null,
+      duration: project.duration,
+      fileSize: project.fileSize,
+      sourceLanguage: project.sourceLanguage ?? null,
+      targetLanguage: project.targetLanguage,
+      voiceStyle: project.voiceStyle,
+      removeSubtitles: project.removeSubtitles,
+      status: project.status || "pending",
+      currentStage: project.currentStage ?? null,
+      stageProgress: project.stageProgress || 0,
+      transcription: null,
+      translation: null,
+      detectedSubtitles: null,
+      errorMessage: null,
       createdAt: now,
       updatedAt: now,
     };

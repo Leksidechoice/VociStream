@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/lib/theme";
 import { Header } from "@/components/Header";
 import HomePage from "@/pages/home";
 import ProcessingPage from "@/pages/processing";
+import SettingsPage from "@/pages/settings";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -14,6 +15,7 @@ function Router() {
     <Switch>
       <Route path="/" component={HomePage} />
       <Route path="/processing/:id" component={ProcessingPage} />
+      <Route path="/settings" component={SettingsPage} />
       <Route component={NotFound} />
     </Switch>
   );

@@ -1,4 +1,5 @@
 import pRetry from "p-retry";
+import { getOpenRouterApiKey, getTranslationProvider, getQwenConfig } from "./settings";
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 
@@ -11,15 +12,85 @@ function isRateLimitError(error: any): boolean {
   );
 }
 
+async function translateWithQwen(
+  text: string,
+  sourceLanguage: string,
+  targetLanguage: string
+): Promise<string> {
+  const config = getQwenConfig();
+  
+  if (!config.apiKey) {
+    throw new Error("Qwen API key is not configured. Please add your Qwen/DashScope API key in Settings.");
+  }
+
+  const res = await fetch(`${config.baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${config.apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: config.model,
+      messages: [
+        {
+          role: "system",
+          content: `You are a professional translator. Translate the following text from ${sourceLanguage || "the detected language"} to ${targetLanguage}. 
+          
+Focus on:
+- Natural, flowing translation suitable for voice-over narration
+- Maintain the original tone and style
+- Adapt idioms and expressions appropriately for the target language
+- Keep the same level of formality as the original
+
+Return ONLY the translated text, no explanations or notes.`,
+        },
+        {
+          role: "user",
+          content: text,
+        },
+      ],
+      temperature: 0.3,
+      max_tokens: 4096,
+    }),
+  });
+
+  if (!res.ok) {
+    const error = await res.text();
+    throw new Error(`Qwen API error: ${error}`);
+  }
+
+  const data = await res.json();
+  return data.choices[0]?.message?.content || text;
+}
+
 export async function translateText(
   text: string,
   sourceLanguage: string,
   targetLanguage: string
 ): Promise<string> {
-  const apiKey = process.env.OPENROUTER_API_KEY;
+  const provider = getTranslationProvider();
+  
+  if (provider === "qwen") {
+    try {
+      return await pRetry(() => translateWithQwen(text, sourceLanguage, targetLanguage), {
+        retries: 3,
+        minTimeout: 2000,
+        onFailedAttempt: (error) => {
+          if (!isRateLimitError(error)) {
+            throw error;
+          }
+        },
+      });
+    } catch (error) {
+      console.error("Qwen translation error:", error);
+      throw error;
+    }
+  }
+  
+  const apiKey = getOpenRouterApiKey();
   
   if (!apiKey) {
-    throw new Error("OPENROUTER_API_KEY is not configured. Please add your OpenRouter API key in the Secrets tab.");
+    throw new Error("OPENROUTER_API_KEY is not configured. Please add your OpenRouter API key in Settings or the Secrets tab.");
   }
 
   try {
@@ -90,7 +161,7 @@ Return ONLY the translated text, no explanations or notes.`,
 }
 
 export async function detectLanguage(text: string): Promise<string> {
-  const apiKey = process.env.OPENROUTER_API_KEY;
+  const apiKey = getOpenRouterApiKey();
   
   if (!apiKey) {
     return "en";
