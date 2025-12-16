@@ -1,0 +1,87 @@
+# VoiceOver AI - Video Narration Translator
+
+## Overview
+
+VoiceOver AI is an AI-powered video narration translation application that allows users to upload videos in any language and convert spoken narration into another language using AI-generated voice-over. The app focuses on voice replacement (not lip synchronization), creating smooth, natural narration in the target language while preserving original visuals. Key capabilities include audio extraction, speech-to-text transcription, language translation, AI voice generation, and optional subtitle removal.
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## System Architecture
+
+### Frontend Architecture
+- **Framework**: React 18 with TypeScript
+- **Routing**: Wouter (lightweight React router)
+- **State Management**: TanStack React Query for server state
+- **UI Components**: shadcn/ui component library built on Radix UI primitives
+- **Styling**: Tailwind CSS with CSS custom properties for theming (light/dark mode support)
+- **Build Tool**: Vite with React plugin
+
+The frontend follows a component-based architecture with:
+- Page components in `client/src/pages/`
+- Reusable UI components in `client/src/components/`
+- shadcn/ui primitives in `client/src/components/ui/`
+- Custom hooks in `client/src/hooks/`
+
+### Backend Architecture
+- **Runtime**: Node.js with Express
+- **Language**: TypeScript with ES modules
+- **File Uploads**: Multer for handling multipart form data (videos up to 500MB)
+- **Real-time Updates**: WebSocket server for processing progress updates
+- **Video Processing**: FFmpeg via fluent-ffmpeg for audio extraction and video manipulation
+
+The server follows a modular structure:
+- `server/routes.ts` - API endpoints and WebSocket handling
+- `server/videoProcessor.ts` - Video processing pipeline orchestration
+- `server/storage.ts` - In-memory data storage for projects
+- Service modules for external integrations (gemini, openrouter, speechify)
+
+### Data Storage
+- **Primary Storage**: In-memory storage (`MemStorage` class) for video project metadata
+- **Database Schema**: Drizzle ORM with PostgreSQL schema defined (ready for database integration)
+- **File Storage**: Google Cloud Storage integration via Object Storage service
+- **Temporary Files**: `/tmp/voiceover-ai/` for processing intermediates
+
+### Video Processing Pipeline
+The application processes videos through these stages:
+1. **Uploading** - File upload handling
+2. **Extracting Audio** - FFmpeg audio track extraction
+3. **Transcribing** - Gemini AI speech-to-text
+4. **Detecting Subtitles** - Gemini vision for burned-in subtitle detection
+5. **Translating** - OpenRouter API (Qwen model) for text translation
+6. **Generating Narration** - Speechify API for text-to-speech
+7. **Replacing Audio** - FFmpeg audio replacement
+8. **Exporting** - Final video assembly
+
+### API Structure
+RESTful API endpoints under `/api/`:
+- `POST /api/projects` - Create new video project with file upload
+- `GET /api/projects/:id` - Get project status and details
+- WebSocket `/ws/progress/:id` - Real-time processing progress updates
+
+## External Dependencies
+
+### AI Services
+- **Google Gemini** (`@google/genai`) - Speech transcription and subtitle detection via vision analysis
+- **OpenRouter API** - Language translation using Qwen 2.5 72B model
+- **Speechify API** - Text-to-speech voice generation with multiple voice styles and languages
+
+### Cloud Services
+- **Google Cloud Storage** - Video and processed file storage via Replit's Object Storage integration
+- **PostgreSQL** - Database (configured via `DATABASE_URL` environment variable)
+
+### Required Environment Variables
+- `DATABASE_URL` - PostgreSQL connection string
+- `AI_INTEGRATIONS_GEMINI_API_KEY` - Gemini API key
+- `AI_INTEGRATIONS_GEMINI_BASE_URL` - Gemini API base URL
+- `OPENROUTER_API_KEY` - OpenRouter API key for translation
+- `SPEECHIFY_API_KEY` - Speechify API key for voice generation
+- `PUBLIC_OBJECT_SEARCH_PATHS` - Object storage bucket paths
+
+### Key NPM Packages
+- `fluent-ffmpeg` - FFmpeg wrapper for video/audio processing
+- `drizzle-orm` / `drizzle-kit` - Database ORM and migrations
+- `ws` - WebSocket server implementation
+- `multer` - File upload handling
+- `p-retry` / `p-limit` - Rate limiting and retry logic for API calls

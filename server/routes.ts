@@ -1,16 +1,290 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
+import { WebSocketServer, WebSocket } from "ws";
+import multer from "multer";
+import { promises as fs } from "fs";
+import { join } from "path";
+import { randomUUID } from "crypto";
 import { storage } from "./storage";
+import { processVideo } from "./videoProcessor";
+import { createProjectSchema, type ProcessingStage, type VoiceStyle, type ProcessingProgress } from "@shared/schema";
+
+const UPLOAD_DIR = "/tmp/voiceover-ai/uploads";
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: async (req, file, cb) => {
+      try {
+        await fs.mkdir(UPLOAD_DIR, { recursive: true });
+        cb(null, UPLOAD_DIR);
+      } catch (error) {
+        cb(error as Error, UPLOAD_DIR);
+      }
+    },
+    filename: (req, file, cb) => {
+      const uniqueName = `${randomUUID()}-${file.originalname}`;
+      cb(null, uniqueName);
+    },
+  }),
+  limits: {
+    fileSize: 500 * 1024 * 1024, // 500MB
+  },
+  fileFilter: (req, file, cb) => {
+    const allowedMimes = ["video/mp4", "video/quicktime", "video/x-msvideo", "video/avi"];
+    if (allowedMimes.includes(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error("Invalid file type. Only MP4, MOV, and AVI are allowed."));
+    }
+  },
+});
+
+const progressClients = new Map<string, Set<WebSocket>>();
+
+function broadcastProgress(projectId: string, progress: ProcessingProgress) {
+  const clients = progressClients.get(projectId);
+  if (clients) {
+    const message = JSON.stringify(progress);
+    clients.forEach((ws) => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(message);
+      }
+    });
+  }
+}
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  const wss = new WebSocketServer({ noServer: true });
+  
+  httpServer.on("upgrade", (request, socket, head) => {
+    const pathname = request.url;
+    if (pathname && pathname.startsWith("/ws/progress/")) {
+      wss.handleUpgrade(request, socket, head, (ws) => {
+        wss.emit("connection", ws, request);
+      });
+    } else {
+      socket.destroy();
+    }
+  });
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  wss.on("connection", (ws, req) => {
+    const match = req.url?.match(/\/ws\/progress\/(.+)/);
+    const projectId = match?.[1];
+
+    if (!projectId) {
+      ws.close();
+      return;
+    }
+
+    if (!progressClients.has(projectId)) {
+      progressClients.set(projectId, new Set());
+    }
+    progressClients.get(projectId)!.add(ws);
+
+    ws.on("close", () => {
+      const clients = progressClients.get(projectId);
+      if (clients) {
+        clients.delete(ws);
+        if (clients.size === 0) {
+          progressClients.delete(projectId);
+        }
+      }
+    });
+  });
+
+  app.post("/api/projects", upload.single("video"), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ message: "No video file uploaded" });
+      }
+
+      const { targetLanguage, voiceStyle, removeSubtitles, sourceLanguage } = req.body;
+
+      if (!targetLanguage) {
+        return res.status(400).json({ message: "Target language is required" });
+      }
+
+      const project = await storage.createProject({
+        filename: req.file.originalname,
+        originalPath: req.file.path,
+        duration: 0,
+        fileSize: req.file.size,
+        sourceLanguage: sourceLanguage === "auto" ? undefined : sourceLanguage,
+        targetLanguage,
+        voiceStyle: (voiceStyle as VoiceStyle) || "neutral",
+        removeSubtitles: removeSubtitles === "true",
+        status: "processing",
+        currentStage: "uploading",
+        stageProgress: 100,
+      });
+
+      broadcastProgress(project.id, {
+        projectId: project.id,
+        stage: "uploading",
+        progress: 100,
+        message: "Video uploaded successfully",
+      });
+
+      processVideo(project.id, (stage, progress, message) => {
+        broadcastProgress(project.id, {
+          projectId: project.id,
+          stage,
+          progress,
+          message,
+        });
+      }).catch((error) => {
+        console.error("Background processing error:", error);
+        broadcastProgress(project.id, {
+          projectId: project.id,
+          stage: "extracting_audio",
+          progress: 0,
+          message: `Error: ${error instanceof Error ? error.message : "Processing failed"}`,
+        });
+      });
+
+      res.json(project);
+    } catch (error) {
+      console.error("Error creating project:", error);
+      res.status(500).json({ message: "Failed to create project" });
+    }
+  });
+
+  app.get("/api/projects/:id", async (req, res) => {
+    try {
+      const project = await storage.getProject(req.params.id);
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+      res.json(project);
+    } catch (error) {
+      console.error("Error fetching project:", error);
+      res.status(500).json({ message: "Failed to fetch project" });
+    }
+  });
+
+  app.get("/api/projects/:id/preview", async (req, res) => {
+    try {
+      const project = await storage.getProject(req.params.id);
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+
+      const videoPath = project.processedPath || project.originalPath;
+      
+      try {
+        await fs.access(videoPath);
+      } catch {
+        return res.status(404).json({ message: "Video file not found" });
+      }
+
+      const stat = await fs.stat(videoPath);
+      const fileSize = stat.size;
+      const range = req.headers.range;
+
+      if (range) {
+        const parts = range.replace(/bytes=/, "").split("-");
+        const start = parseInt(parts[0], 10);
+        const end = parts[1] ? parseInt(parts[1], 10) : fileSize - 1;
+        const chunksize = end - start + 1;
+        
+        const fileHandle = await fs.open(videoPath, "r");
+        const stream = fileHandle.createReadStream({ start, end });
+        
+        res.writeHead(206, {
+          "Content-Range": `bytes ${start}-${end}/${fileSize}`,
+          "Accept-Ranges": "bytes",
+          "Content-Length": chunksize,
+          "Content-Type": "video/mp4",
+        });
+        
+        stream.pipe(res);
+        stream.on("close", () => fileHandle.close());
+      } else {
+        res.writeHead(200, {
+          "Content-Length": fileSize,
+          "Content-Type": "video/mp4",
+        });
+        
+        const fileHandle = await fs.open(videoPath, "r");
+        const stream = fileHandle.createReadStream();
+        stream.pipe(res);
+        stream.on("close", () => fileHandle.close());
+      }
+    } catch (error) {
+      console.error("Error serving video preview:", error);
+      res.status(500).json({ message: "Failed to serve video" });
+    }
+  });
+
+  app.get("/api/projects/:id/download", async (req, res) => {
+    try {
+      const project = await storage.getProject(req.params.id);
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+
+      if (!project.processedPath) {
+        return res.status(400).json({ message: "Video not yet processed" });
+      }
+
+      try {
+        await fs.access(project.processedPath);
+      } catch {
+        return res.status(404).json({ message: "Processed video file not found" });
+      }
+
+      const filename = `translated_${project.filename}`;
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      res.setHeader("Content-Type", "video/mp4");
+
+      const fileHandle = await fs.open(project.processedPath, "r");
+      const stream = fileHandle.createReadStream();
+      stream.pipe(res);
+      stream.on("close", () => fileHandle.close());
+    } catch (error) {
+      console.error("Error downloading video:", error);
+      res.status(500).json({ message: "Failed to download video" });
+    }
+  });
+
+  app.get("/api/projects", async (req, res) => {
+    try {
+      const projects = await storage.getAllProjects();
+      res.json(projects);
+    } catch (error) {
+      console.error("Error fetching projects:", error);
+      res.status(500).json({ message: "Failed to fetch projects" });
+    }
+  });
+
+  app.delete("/api/projects/:id", async (req, res) => {
+    try {
+      const project = await storage.getProject(req.params.id);
+      if (!project) {
+        return res.status(404).json({ message: "Project not found" });
+      }
+
+      try {
+        if (project.originalPath) {
+          await fs.unlink(project.originalPath).catch(() => {});
+        }
+        if (project.processedPath) {
+          await fs.unlink(project.processedPath).catch(() => {});
+        }
+      } catch (error) {
+        console.error("Error deleting files:", error);
+      }
+
+      await storage.deleteProject(req.params.id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting project:", error);
+      res.status(500).json({ message: "Failed to delete project" });
+    }
+  });
 
   return httpServer;
 }
