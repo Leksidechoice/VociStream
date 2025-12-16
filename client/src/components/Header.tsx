@@ -1,4 +1,4 @@
-import { Languages, Settings } from "lucide-react";
+import { Languages, Settings, Mic } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "./ThemeToggle";
@@ -25,6 +25,15 @@ export function Header() {
           </Link>
 
           <div className="flex items-center gap-2">
+            <Link href="/podcast">
+              <Button 
+                variant={location === "/podcast" ? "secondary" : "ghost"} 
+                size="icon"
+                data-testid="button-podcast"
+              >
+                <Mic className="w-5 h-5" />
+              </Button>
+            </Link>
             <Link href="/settings">
               <Button 
                 variant={location === "/settings" ? "secondary" : "ghost"} 

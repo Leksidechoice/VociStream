@@ -114,3 +114,69 @@ export const insertUserSchema = createInsertSchema(users).pick({
 
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type User = typeof users.$inferSelect;
+
+// Podcast Types
+export const podcastVoices = [
+  { id: "george", name: "George", description: "Professional male voice" },
+  { id: "mia", name: "Mia", description: "Energetic female voice" },
+  { id: "henry", name: "Henry", description: "Documentary narrator" },
+  { id: "oliver", name: "Oliver", description: "Calm male voice" },
+  { id: "chloe", name: "Chloe", description: "Friendly female voice" },
+  { id: "kristy", name: "Kristy", description: "Warm female voice" },
+] as const;
+
+export type PodcastVoiceId = typeof podcastVoices[number]["id"];
+
+export const podcastStages = [
+  "generating_script",
+  "converting_speech",
+  "assembling_audio",
+  "exporting"
+] as const;
+
+export type PodcastStage = typeof podcastStages[number];
+
+export interface PodcastScene {
+  id: string;
+  speaker: string;
+  text: string;
+  audioPath?: string;
+}
+
+export interface PodcastSpeaker {
+  name: string;
+  voiceId: PodcastVoiceId;
+}
+
+export interface PodcastProject {
+  id: string;
+  title: string;
+  inputType: "topic" | "script";
+  topic?: string;
+  script?: string;
+  speakerCount: 2 | 3;
+  speakers: PodcastSpeaker[];
+  scenes: PodcastScene[];
+  conversationStyle: "casual" | "informative" | "humorous" | "professional";
+  status: "pending" | "processing" | "completed" | "error";
+  currentStage?: PodcastStage;
+  stageProgress: number;
+  audioPath?: string;
+  errorMessage?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export const createPodcastSchema = z.object({
+  inputType: z.enum(["topic", "script"]),
+  topic: z.string().optional(),
+  script: z.string().optional(),
+  speakerCount: z.union([z.literal(2), z.literal(3)]),
+  speakers: z.array(z.object({
+    name: z.string(),
+    voiceId: z.string(),
+  })).min(2).max(3),
+  conversationStyle: z.enum(["casual", "informative", "humorous", "professional"]),
+});
+
+export type CreatePodcastInput = z.infer<typeof createPodcastSchema>;

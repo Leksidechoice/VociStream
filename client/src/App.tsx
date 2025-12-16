@@ -8,6 +8,7 @@ import { Header } from "@/components/Header";
 import HomePage from "@/pages/home";
 import ProcessingPage from "@/pages/processing";
 import SettingsPage from "@/pages/settings";
+import PodcastPage from "@/pages/podcast";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -16,6 +17,7 @@ function Router() {
       <Route path="/" component={HomePage} />
       <Route path="/processing/:id" component={ProcessingPage} />
       <Route path="/settings" component={SettingsPage} />
+      <Route path="/podcast" component={PodcastPage} />
       <Route component={NotFound} />
     </Switch>
   );

@@ -7,8 +7,10 @@ import { join } from "path";
 import { randomUUID } from "crypto";
 import { storage } from "./storage";
 import { processVideo } from "./videoProcessor";
-import { createProjectSchema, type ProcessingStage, type VoiceStyle, type ProcessingProgress } from "@shared/schema";
+import { createProjectSchema, createPodcastSchema, type ProcessingStage, type VoiceStyle, type ProcessingProgress, type PodcastStage } from "@shared/schema";
 import { getMaskedSettings, updateSettings, type AppSettings } from "./settings";
+import { podcastStorage } from "./podcastStorage";
+import { processPodcast } from "./podcastProcessor";
 
 const UPLOAD_DIR = "/tmp/voiceover-ai/uploads";
 
@@ -41,9 +43,29 @@ const upload = multer({
 });
 
 const progressClients = new Map<string, Set<WebSocket>>();
+const podcastProgressClients = new Map<string, Set<WebSocket>>();
 
 function broadcastProgress(projectId: string, progress: ProcessingProgress) {
   const clients = progressClients.get(projectId);
+  if (clients) {
+    const message = JSON.stringify(progress);
+    clients.forEach((ws) => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(message);
+      }
+    });
+  }
+}
+
+interface PodcastProgress {
+  podcastId: string;
+  stage: PodcastStage;
+  progress: number;
+  message: string;
+}
+
+function broadcastPodcastProgress(podcastId: string, progress: PodcastProgress) {
+  const clients = podcastProgressClients.get(podcastId);
   if (clients) {
     const message = JSON.stringify(progress);
     clients.forEach((ws) => {
@@ -62,7 +84,7 @@ export async function registerRoutes(
   
   httpServer.on("upgrade", (request, socket, head) => {
     const pathname = request.url;
-    if (pathname && pathname.startsWith("/ws/progress/")) {
+    if (pathname && (pathname.startsWith("/ws/progress/") || pathname.startsWith("/ws/podcast/"))) {
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit("connection", ws, request);
       });
@@ -72,28 +94,44 @@ export async function registerRoutes(
   });
 
   wss.on("connection", (ws, req) => {
-    const match = req.url?.match(/\/ws\/progress\/(.+)/);
-    const projectId = match?.[1];
-
-    if (!projectId) {
-      ws.close();
-      return;
-    }
-
-    if (!progressClients.has(projectId)) {
-      progressClients.set(projectId, new Set());
-    }
-    progressClients.get(projectId)!.add(ws);
-
-    ws.on("close", () => {
-      const clients = progressClients.get(projectId);
-      if (clients) {
-        clients.delete(ws);
-        if (clients.size === 0) {
-          progressClients.delete(projectId);
-        }
+    const videoMatch = req.url?.match(/\/ws\/progress\/(.+)/);
+    const podcastMatch = req.url?.match(/\/ws\/podcast\/(.+)/);
+    
+    if (videoMatch) {
+      const projectId = videoMatch[1];
+      if (!progressClients.has(projectId)) {
+        progressClients.set(projectId, new Set());
       }
-    });
+      progressClients.get(projectId)!.add(ws);
+
+      ws.on("close", () => {
+        const clients = progressClients.get(projectId);
+        if (clients) {
+          clients.delete(ws);
+          if (clients.size === 0) {
+            progressClients.delete(projectId);
+          }
+        }
+      });
+    } else if (podcastMatch) {
+      const podcastId = podcastMatch[1];
+      if (!podcastProgressClients.has(podcastId)) {
+        podcastProgressClients.set(podcastId, new Set());
+      }
+      podcastProgressClients.get(podcastId)!.add(ws);
+
+      ws.on("close", () => {
+        const clients = podcastProgressClients.get(podcastId);
+        if (clients) {
+          clients.delete(ws);
+          if (clients.size === 0) {
+            podcastProgressClients.delete(podcastId);
+          }
+        }
+      });
+    } else {
+      ws.close();
+    }
   });
 
   app.post("/api/projects", upload.single("video"), async (req, res) => {
@@ -328,6 +366,143 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error updating settings:", error);
       res.status(500).json({ message: "Failed to update settings" });
+    }
+  });
+
+  // Podcast API endpoints
+  app.post("/api/podcasts", async (req, res) => {
+    try {
+      const validation = createPodcastSchema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({ 
+          message: "Invalid input", 
+          errors: validation.error.errors 
+        });
+      }
+
+      const data = validation.data;
+      
+      if (data.inputType === "topic" && !data.topic) {
+        return res.status(400).json({ message: "Topic is required when input type is 'topic'" });
+      }
+      if (data.inputType === "script" && !data.script) {
+        return res.status(400).json({ message: "Script is required when input type is 'script'" });
+      }
+
+      const podcast = await podcastStorage.createPodcast({
+        title: data.topic || "Custom Podcast",
+        inputType: data.inputType,
+        topic: data.topic,
+        script: data.script,
+        speakerCount: data.speakerCount,
+        speakers: data.speakers as any,
+        conversationStyle: data.conversationStyle,
+      });
+
+      // Start processing in background
+      processPodcast(podcast.id, (stage, progress, message) => {
+        broadcastPodcastProgress(podcast.id, {
+          podcastId: podcast.id,
+          stage,
+          progress,
+          message,
+        });
+      }).catch((error) => {
+        console.error("Podcast processing error:", error);
+        broadcastPodcastProgress(podcast.id, {
+          podcastId: podcast.id,
+          stage: "generating_script",
+          progress: 0,
+          message: `Error: ${error instanceof Error ? error.message : "Processing failed"}`,
+        });
+      });
+
+      res.json(podcast);
+    } catch (error) {
+      console.error("Error creating podcast:", error);
+      res.status(500).json({ message: "Failed to create podcast" });
+    }
+  });
+
+  app.get("/api/podcasts/:id", async (req, res) => {
+    try {
+      const podcast = await podcastStorage.getPodcast(req.params.id);
+      if (!podcast) {
+        return res.status(404).json({ message: "Podcast not found" });
+      }
+      res.json(podcast);
+    } catch (error) {
+      console.error("Error fetching podcast:", error);
+      res.status(500).json({ message: "Failed to fetch podcast" });
+    }
+  });
+
+  app.get("/api/podcasts/:id/audio", async (req, res) => {
+    try {
+      const podcast = await podcastStorage.getPodcast(req.params.id);
+      if (!podcast) {
+        return res.status(404).json({ message: "Podcast not found" });
+      }
+
+      if (!podcast.audioPath) {
+        return res.status(400).json({ message: "Audio not yet generated" });
+      }
+
+      try {
+        await fs.access(podcast.audioPath);
+      } catch {
+        return res.status(404).json({ message: "Audio file not found" });
+      }
+
+      res.setHeader("Content-Type", "audio/mpeg");
+      const fileHandle = await fs.open(podcast.audioPath, "r");
+      const stream = fileHandle.createReadStream();
+      stream.pipe(res);
+      stream.on("close", () => fileHandle.close());
+    } catch (error) {
+      console.error("Error serving podcast audio:", error);
+      res.status(500).json({ message: "Failed to serve audio" });
+    }
+  });
+
+  app.get("/api/podcasts/:id/download", async (req, res) => {
+    try {
+      const podcast = await podcastStorage.getPodcast(req.params.id);
+      if (!podcast) {
+        return res.status(404).json({ message: "Podcast not found" });
+      }
+
+      if (!podcast.audioPath) {
+        return res.status(400).json({ message: "Audio not yet generated" });
+      }
+
+      try {
+        await fs.access(podcast.audioPath);
+      } catch {
+        return res.status(404).json({ message: "Audio file not found" });
+      }
+
+      const filename = `${podcast.title.replace(/[^a-z0-9]/gi, "_")}.mp3`;
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      res.setHeader("Content-Type", "audio/mpeg");
+
+      const fileHandle = await fs.open(podcast.audioPath, "r");
+      const stream = fileHandle.createReadStream();
+      stream.pipe(res);
+      stream.on("close", () => fileHandle.close());
+    } catch (error) {
+      console.error("Error downloading podcast:", error);
+      res.status(500).json({ message: "Failed to download podcast" });
+    }
+  });
+
+  app.get("/api/podcasts", async (req, res) => {
+    try {
+      const podcasts = await podcastStorage.getAllPodcasts();
+      res.json(podcasts);
+    } catch (error) {
+      console.error("Error fetching podcasts:", error);
+      res.status(500).json({ message: "Failed to fetch podcasts" });
     }
   });
 
