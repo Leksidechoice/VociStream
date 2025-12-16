@@ -75,9 +75,19 @@ RESTful API endpoints under `/api/`:
 - `DATABASE_URL` - PostgreSQL connection string
 - `AI_INTEGRATIONS_GEMINI_API_KEY` - Gemini API key
 - `AI_INTEGRATIONS_GEMINI_BASE_URL` - Gemini API base URL
-- `OPENROUTER_API_KEY` - OpenRouter API key for translation
-- `SPEECHIFY_API_KEY` - Speechify API key for voice generation
+- `OPENROUTER_API_KEY` - OpenRouter API key for translation (optional if configured via Settings)
+- `SPEECHIFY_API_KEY` - Speechify API key for voice generation (optional if configured via Settings)
 - `PUBLIC_OBJECT_SEARCH_PATHS` - Object storage bucket paths
+- `CONFIG_SECRET` - Secret key for encrypting stored API keys
+
+### Settings Management
+The application includes a Settings page (/settings) for configuring API keys and translation providers:
+- **Translation Provider**: Choose between OpenRouter or Alibaba Cloud DashScope (Qwen VL)
+- **OpenRouter**: Configure API key for Qwen 2.5 72B translation via OpenRouter
+- **Qwen VL**: Configure base URL, model selection, and DashScope API key for direct Qwen access
+- **Speechify**: Configure API key for text-to-speech generation
+
+API keys are encrypted server-side using AES-256-GCM before storage. The Settings page shows masked key previews and allows updating keys without exposing existing values.
 
 ### Key NPM Packages
 - `fluent-ffmpeg` - FFmpeg wrapper for video/audio processing
