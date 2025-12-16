@@ -51,7 +51,7 @@ export function AppSidebar() {
   return (
     <Sidebar>
       <SidebarHeader className="p-4">
-        <Link href="/" className="flex items-center gap-2">
+        <Link href="/" className="flex items-center gap-2" data-testid="link-logo">
           <div className="w-8 h-8 bg-primary rounded-md flex items-center justify-center">
             <Sparkles className="w-5 h-5 text-primary-foreground" />
           </div>

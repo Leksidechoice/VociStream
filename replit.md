@@ -23,7 +23,14 @@ Preferred communication style: Simple, everyday language.
 - **Build Tool**: Vite with React plugin
 
 The frontend follows a component-based architecture with:
-- Page components in `client/src/pages/`
+- **Layout**: Sidebar-based dashboard layout using shadcn/ui SidebarProvider
+- **Navigation**: AppSidebar component with links to Dashboard, Video Translation, Podcast Generator, and Settings
+- Page components in `client/src/pages/`:
+  - `dashboard.tsx` - Main welcome page with quick action cards
+  - `video.tsx` - Video translation upload and configuration
+  - `podcast.tsx` - Podcast generator with tabbed input modes
+  - `settings.tsx` - Settings with 3 tabs (API Keys, Custom Voices, System Prompts)
+  - `processing.tsx` - Video processing status page
 - Reusable UI components in `client/src/components/`
 - shadcn/ui primitives in `client/src/components/ui/`
 - Custom hooks in `client/src/hooks/`
@@ -107,11 +114,16 @@ The podcast generator processes requests through these stages:
 - `CONFIG_SECRET` - Secret key for encrypting stored API keys
 
 ### Settings Management
-The application includes a Settings page (/settings) for configuring API keys and translation providers:
-- **Translation Provider**: Choose between OpenRouter or Alibaba Cloud DashScope (Qwen VL)
-- **OpenRouter**: Configure API key for Qwen 2.5 72B translation via OpenRouter
-- **Qwen VL**: Configure base URL, model selection, and DashScope API key for direct Qwen access
-- **Speechify**: Configure API key for text-to-speech generation
+The application includes a Settings page (/settings) with three tabs:
+
+1. **API Keys Tab**: Configure all external service credentials
+   - Script Generation: Gemini (default) or Groq (Llama 3.3 70B, Mixtral, etc.)
+   - Translation Provider: OpenRouter or Alibaba Cloud DashScope (Qwen VL)
+   - Voice Generation: Speechify API
+
+2. **Custom Voices Tab**: View and manage Speechify custom/cloned voices
+
+3. **System Prompts Tab**: Customize AI behavior for podcast script generation
 
 API keys are encrypted server-side using AES-256-GCM before storage. The Settings page shows masked key previews and allows updating keys without exposing existing values.
 

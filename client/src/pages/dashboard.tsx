@@ -46,7 +46,7 @@ export default function DashboardPage() {
         <h2 className="text-lg font-semibold mb-4">Quick Actions</h2>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {features.map((feature) => (
-            <Link key={feature.href} href={feature.href}>
+            <Link key={feature.href} href={feature.href} data-testid={`card-${feature.title.toLowerCase().replace(/\s+/g, '-')}`}>
               <Card className="h-full hover-elevate cursor-pointer transition-shadow">
                 <CardHeader className="pb-3">
                   <div className={`w-10 h-10 rounded-md flex items-center justify-center ${feature.color} mb-2`}>
@@ -58,7 +58,7 @@ export default function DashboardPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="pt-0">
-                  <Button variant="ghost" size="sm" className="gap-1 px-0">
+                  <Button variant="ghost" size="sm" className="gap-1 px-0" data-testid={`button-${feature.title.toLowerCase().replace(/\s+/g, '-')}-start`}>
                     Get started <ArrowRight className="w-4 h-4" />
                   </Button>
                 </CardContent>
