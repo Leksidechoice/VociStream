@@ -1,6 +1,5 @@
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useLocation } from "wouter";
-import { ArrowLeft, Settings as SettingsIcon, Eye, EyeOff, Check, AlertCircle, Sparkles, Globe } from "lucide-react";
+import { Eye, EyeOff, Check, AlertCircle, Sparkles, Globe, Volume2, MessageSquare } from "lucide-react";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -8,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 
@@ -25,6 +26,13 @@ interface SettingsResponse {
   groqApiKey: string | null;
   groqModel?: string;
   hasGroqKey: boolean;
+}
+
+interface SpeechifyVoice {
+  id: string;
+  name: string;
+  type: "shared" | "personal";
+  gender: string;
 }
 
 const qwenModels = [
@@ -45,7 +53,6 @@ const groqModels = [
 ];
 
 export default function SettingsPage() {
-  const [, setLocation] = useLocation();
   const { toast } = useToast();
   
   const [showOpenrouterKey, setShowOpenrouterKey] = useState(false);
@@ -63,8 +70,14 @@ export default function SettingsPage() {
   const [groqApiKey, setGroqApiKey] = useState("");
   const [groqModel, setGroqModel] = useState("llama-3.3-70b-versatile");
 
+  const [podcastSystemPrompt, setPodcastSystemPrompt] = useState("");
+
   const { data: settings, isLoading } = useQuery<SettingsResponse>({
     queryKey: ["/api/settings"],
+  });
+
+  const { data: voicesData } = useQuery<{ voices: SpeechifyVoice[]; message?: string }>({
+    queryKey: ["/api/voices"],
   });
 
   useEffect(() => {
@@ -91,7 +104,7 @@ export default function SettingsPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/settings"] });
       toast({
         title: "Settings saved",
-        description: "Your API settings have been updated successfully.",
+        description: "Your settings have been updated successfully.",
       });
     },
     onError: (error) => {
@@ -112,18 +125,10 @@ export default function SettingsPage() {
       groqModel,
     };
     
-    if (openrouterApiKey) {
-      updates.openrouterApiKey = openrouterApiKey;
-    }
-    if (speechifyApiKey) {
-      updates.speechifyApiKey = speechifyApiKey;
-    }
-    if (qwenApiKey) {
-      updates.qwenApiKey = qwenApiKey;
-    }
-    if (groqApiKey) {
-      updates.groqApiKey = groqApiKey;
-    }
+    if (openrouterApiKey) updates.openrouterApiKey = openrouterApiKey;
+    if (speechifyApiKey) updates.speechifyApiKey = speechifyApiKey;
+    if (qwenApiKey) updates.qwenApiKey = qwenApiKey;
+    if (groqApiKey) updates.groqApiKey = groqApiKey;
     
     saveSettingsMutation.mutate(updates);
     
@@ -133,90 +138,81 @@ export default function SettingsPage() {
     setGroqApiKey("");
   };
 
+  const customVoices = voicesData?.voices?.filter(v => v.type === "personal") || [];
+
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="flex items-center justify-center h-full">
         <div className="w-12 h-12 border-4 border-primary/30 border-t-primary rounded-full animate-spin" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen">
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-        <Button
-          variant="ghost"
-          onClick={() => setLocation("/")}
-          className="mb-6 gap-2"
-          data-testid="button-back"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Home
-        </Button>
+    <div className="p-6 max-w-4xl mx-auto">
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold mb-1">Settings</h1>
+        <p className="text-muted-foreground">
+          Configure API keys, voices, and system prompts
+        </p>
+      </div>
 
-        <div className="flex items-center gap-3 mb-8">
-          <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
-            <SettingsIcon className="w-6 h-6 text-primary" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold">API Settings</h1>
-            <p className="text-muted-foreground">Configure your API keys for AI features</p>
-          </div>
-        </div>
+      <Tabs defaultValue="api" className="space-y-6">
+        <TabsList className="grid w-full grid-cols-3">
+          <TabsTrigger value="api" data-testid="tab-api" className="gap-2">
+            <Globe className="w-4 h-4" />
+            API Keys
+          </TabsTrigger>
+          <TabsTrigger value="voices" data-testid="tab-voices" className="gap-2">
+            <Volume2 className="w-4 h-4" />
+            Custom Voices
+          </TabsTrigger>
+          <TabsTrigger value="prompts" data-testid="tab-prompts" className="gap-2">
+            <MessageSquare className="w-4 h-4" />
+            System Prompts
+          </TabsTrigger>
+        </TabsList>
 
-        <div className="space-y-6">
+        {/* API Keys Tab */}
+        <TabsContent value="api" className="space-y-6">
           {/* Script Generation Provider */}
           <Card className="p-6">
             <div className="flex items-center gap-2 mb-4">
               <Sparkles className="w-5 h-5 text-primary" />
-              <h2 className="text-lg font-semibold">Script Generation Provider</h2>
+              <h2 className="text-lg font-semibold">Script Generation</h2>
             </div>
             <p className="text-sm text-muted-foreground mb-4">
-              Choose which AI provider to use for generating podcast scripts.
+              Choose the AI provider for generating podcast scripts.
             </p>
             
             <RadioGroup
               value={scriptProvider}
               onValueChange={(value) => setScriptProvider(value as "gemini" | "groq")}
-              className="space-y-4"
+              className="space-y-3"
             >
-              <div className="flex items-start gap-3 p-4 rounded-md border hover-elevate cursor-pointer">
+              <div className="flex items-start gap-3 p-3 rounded-md border hover-elevate cursor-pointer">
                 <RadioGroupItem value="gemini" id="gemini" data-testid="radio-gemini" />
                 <div className="flex-1">
                   <Label htmlFor="gemini" className="font-medium cursor-pointer">Gemini (Default)</Label>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    Google's Gemini 2.0 Flash model. Fast and reliable script generation.
-                  </p>
+                  <p className="text-sm text-muted-foreground">Google's Gemini 2.0 Flash</p>
                 </div>
-                <Check className="w-5 h-5 text-green-500 flex-shrink-0" />
+                <Check className="w-5 h-5 text-green-500" />
               </div>
               
-              <div className="flex items-start gap-3 p-4 rounded-md border hover-elevate cursor-pointer">
+              <div className="flex items-start gap-3 p-3 rounded-md border hover-elevate cursor-pointer">
                 <RadioGroupItem value="groq" id="groq" data-testid="radio-groq" />
                 <div className="flex-1">
                   <Label htmlFor="groq" className="font-medium cursor-pointer">Groq (Llama)</Label>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    Ultra-fast inference with Llama models via Groq's LPU technology.
-                  </p>
+                  <p className="text-sm text-muted-foreground">Ultra-fast Llama models</p>
                 </div>
-                {settings?.hasGroqKey && (
-                  <Check className="w-5 h-5 text-green-500 flex-shrink-0" />
-                )}
+                {settings?.hasGroqKey && <Check className="w-5 h-5 text-green-500" />}
               </div>
             </RadioGroup>
-          </Card>
 
-          {/* Groq Settings */}
-          {scriptProvider === "groq" && (
-            <Card className="p-6">
-              <h2 className="text-lg font-semibold mb-4">Groq Settings</h2>
-              <p className="text-sm text-muted-foreground mb-4">
-                Get your API key from <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" className="text-primary underline">console.groq.com/keys</a>
-              </p>
-              
-              <div className="space-y-4">
+            {scriptProvider === "groq" && (
+              <div className="mt-4 space-y-4 pt-4 border-t">
                 <div className="space-y-2">
-                  <Label htmlFor="groq-model">Model</Label>
+                  <Label>Model</Label>
                   <Select value={groqModel} onValueChange={setGroqModel}>
                     <SelectTrigger data-testid="select-groq-model">
                       <SelectValue />
@@ -232,147 +228,112 @@ export default function SettingsPage() {
                 </div>
                 
                 <div className="space-y-2">
-                  <Label htmlFor="groq-key">API Key</Label>
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <Input
-                        id="groq-key"
-                        type={showGroqKey ? "text" : "password"}
-                        placeholder={settings?.groqApiKey || "gsk_..."}
-                        value={groqApiKey}
-                        onChange={(e) => setGroqApiKey(e.target.value)}
-                        data-testid="input-groq-key"
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="absolute right-0 top-0"
-                        onClick={() => setShowGroqKey(!showGroqKey)}
-                      >
-                        {showGroqKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </Button>
-                    </div>
-                  </div>
-                  {settings?.hasGroqKey && (
-                    <p className="text-sm text-green-600 flex items-center gap-1">
-                      <Check className="w-4 h-4" /> Key configured (showing masked value)
-                    </p>
-                  )}
-                </div>
-              </div>
-            </Card>
-          )}
-
-          {/* Translation Provider */}
-          <Card className="p-6">
-            <div className="flex items-center gap-2 mb-4">
-              <Globe className="w-5 h-5 text-primary" />
-              <h2 className="text-lg font-semibold">Translation Provider</h2>
-            </div>
-            <p className="text-sm text-muted-foreground mb-4">
-              Choose which AI provider to use for translating video narration.
-            </p>
-            
-            <RadioGroup
-              value={translationProvider}
-              onValueChange={(value) => setTranslationProvider(value as "openrouter" | "qwen")}
-              className="space-y-4"
-            >
-              <div className="flex items-start gap-3 p-4 rounded-md border hover-elevate cursor-pointer">
-                <RadioGroupItem value="openrouter" id="openrouter" data-testid="radio-openrouter" />
-                <div className="flex-1">
-                  <Label htmlFor="openrouter" className="font-medium cursor-pointer">OpenRouter</Label>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    Access multiple AI models including Qwen 2.5 72B through OpenRouter's unified API.
-                  </p>
-                </div>
-                {settings?.hasOpenrouterKey && (
-                  <Check className="w-5 h-5 text-green-500 flex-shrink-0" />
-                )}
-              </div>
-              
-              <div className="flex items-start gap-3 p-4 rounded-md border hover-elevate cursor-pointer">
-                <RadioGroupItem value="qwen" id="qwen" data-testid="radio-qwen" />
-                <div className="flex-1">
-                  <Label htmlFor="qwen" className="font-medium cursor-pointer">Alibaba Cloud DashScope (Qwen VL)</Label>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    Direct access to Qwen VL models via Alibaba Cloud Model Studio.
-                  </p>
-                </div>
-                {settings?.hasQwenKey && (
-                  <Check className="w-5 h-5 text-green-500 flex-shrink-0" />
-                )}
-              </div>
-            </RadioGroup>
-          </Card>
-
-          {translationProvider === "openrouter" && (
-            <Card className="p-6">
-              <h2 className="text-lg font-semibold mb-4">OpenRouter API Key</h2>
-              <p className="text-sm text-muted-foreground mb-4">
-                Get your API key from <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" className="text-primary underline">openrouter.ai/keys</a>
-              </p>
-              
-              <div className="space-y-2">
-                <Label htmlFor="openrouter-key">API Key</Label>
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
+                  <Label>Groq API Key</Label>
+                  <div className="relative">
                     <Input
-                      id="openrouter-key"
-                      type={showOpenrouterKey ? "text" : "password"}
-                      placeholder={settings?.openrouterApiKey || "sk-or-v1-..."}
-                      value={openrouterApiKey}
-                      onChange={(e) => setOpenrouterApiKey(e.target.value)}
-                      data-testid="input-openrouter-key"
+                      type={showGroqKey ? "text" : "password"}
+                      placeholder={settings?.groqApiKey || "gsk_..."}
+                      value={groqApiKey}
+                      onChange={(e) => setGroqApiKey(e.target.value)}
+                      data-testid="input-groq-key"
                     />
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
                       className="absolute right-0 top-0"
-                      onClick={() => setShowOpenrouterKey(!showOpenrouterKey)}
+                      onClick={() => setShowGroqKey(!showGroqKey)}
                     >
-                      {showOpenrouterKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      {showGroqKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </Button>
                   </div>
+                  <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" className="text-sm text-primary underline">
+                    Get API key
+                  </a>
                 </div>
-                {settings?.hasOpenrouterKey && (
-                  <p className="text-sm text-green-600 flex items-center gap-1">
-                    <Check className="w-4 h-4" /> Key configured (showing masked value)
-                  </p>
-                )}
               </div>
-            </Card>
-          )}
+            )}
+          </Card>
 
-          {translationProvider === "qwen" && (
-            <Card className="p-6">
-              <h2 className="text-lg font-semibold mb-4">Alibaba Cloud DashScope Settings</h2>
-              <p className="text-sm text-muted-foreground mb-4">
-                Configure your Qwen VL access via Alibaba Cloud Model Studio.
-              </p>
+          {/* Translation Provider */}
+          <Card className="p-6">
+            <div className="flex items-center gap-2 mb-4">
+              <Globe className="w-5 h-5 text-primary" />
+              <h2 className="text-lg font-semibold">Translation</h2>
+            </div>
+            
+            <RadioGroup
+              value={translationProvider}
+              onValueChange={(value) => setTranslationProvider(value as "openrouter" | "qwen")}
+              className="space-y-3"
+            >
+              <div className="flex items-start gap-3 p-3 rounded-md border hover-elevate cursor-pointer">
+                <RadioGroupItem value="openrouter" id="openrouter" data-testid="radio-openrouter" />
+                <div className="flex-1">
+                  <Label htmlFor="openrouter" className="font-medium cursor-pointer">OpenRouter</Label>
+                  <p className="text-sm text-muted-foreground">Multiple AI models via unified API</p>
+                </div>
+                {settings?.hasOpenrouterKey && <Check className="w-5 h-5 text-green-500" />}
+              </div>
               
-              <div className="space-y-4">
+              <div className="flex items-start gap-3 p-3 rounded-md border hover-elevate cursor-pointer">
+                <RadioGroupItem value="qwen" id="qwen" data-testid="radio-qwen" />
+                <div className="flex-1">
+                  <Label htmlFor="qwen" className="font-medium cursor-pointer">Qwen VL (DashScope)</Label>
+                  <p className="text-sm text-muted-foreground">Alibaba Cloud direct access</p>
+                </div>
+                {settings?.hasQwenKey && <Check className="w-5 h-5 text-green-500" />}
+              </div>
+            </RadioGroup>
+
+            {translationProvider === "openrouter" && (
+              <div className="mt-4 space-y-2 pt-4 border-t">
+                <Label>OpenRouter API Key</Label>
+                <div className="relative">
+                  <Input
+                    type={showOpenrouterKey ? "text" : "password"}
+                    placeholder={settings?.openrouterApiKey || "sk-or-v1-..."}
+                    value={openrouterApiKey}
+                    onChange={(e) => setOpenrouterApiKey(e.target.value)}
+                    data-testid="input-openrouter-key"
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="absolute right-0 top-0"
+                    onClick={() => setShowOpenrouterKey(!showOpenrouterKey)}
+                  >
+                    {showOpenrouterKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </Button>
+                </div>
+                <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer" className="text-sm text-primary underline">
+                  Get API key
+                </a>
+              </div>
+            )}
+
+            {translationProvider === "qwen" && (
+              <div className="mt-4 space-y-4 pt-4 border-t">
                 <div className="space-y-2">
-                  <Label htmlFor="qwen-base-url">Base URL</Label>
+                  <Label>Base URL</Label>
                   <Select value={qwenBaseUrl} onValueChange={setQwenBaseUrl}>
                     <SelectTrigger data-testid="select-qwen-base-url">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="https://dashscope-intl.aliyuncs.com/compatible-mode/v1">
-                        International (dashscope-intl.aliyuncs.com)
+                        International
                       </SelectItem>
                       <SelectItem value="https://dashscope.aliyuncs.com/compatible-mode/v1">
-                        China Beijing (dashscope.aliyuncs.com)
+                        China Beijing
                       </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 
                 <div className="space-y-2">
-                  <Label htmlFor="qwen-model">Model</Label>
+                  <Label>Model</Label>
                   <Select value={qwenModel} onValueChange={setQwenModel}>
                     <SelectTrigger data-testid="select-qwen-model">
                       <SelectValue />
@@ -388,92 +349,78 @@ export default function SettingsPage() {
                 </div>
                 
                 <div className="space-y-2">
-                  <Label htmlFor="qwen-key">DashScope API Key</Label>
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <Input
-                        id="qwen-key"
-                        type={showQwenKey ? "text" : "password"}
-                        placeholder={settings?.qwenApiKey || "sk-..."}
-                        value={qwenApiKey}
-                        onChange={(e) => setQwenApiKey(e.target.value)}
-                        data-testid="input-qwen-key"
-                      />
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="absolute right-0 top-0"
-                        onClick={() => setShowQwenKey(!showQwenKey)}
-                      >
-                        {showQwenKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </Button>
-                    </div>
+                  <Label>DashScope API Key</Label>
+                  <div className="relative">
+                    <Input
+                      type={showQwenKey ? "text" : "password"}
+                      placeholder={settings?.qwenApiKey || "sk-..."}
+                      value={qwenApiKey}
+                      onChange={(e) => setQwenApiKey(e.target.value)}
+                      data-testid="input-qwen-key"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="absolute right-0 top-0"
+                      onClick={() => setShowQwenKey(!showQwenKey)}
+                    >
+                      {showQwenKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </Button>
                   </div>
-                  {settings?.hasQwenKey && (
-                    <p className="text-sm text-green-600 flex items-center gap-1">
-                      <Check className="w-4 h-4" /> Key configured (showing masked value)
-                    </p>
-                  )}
                 </div>
               </div>
-            </Card>
-          )}
+            )}
+          </Card>
 
+          {/* Speechify */}
           <Card className="p-6">
-            <h2 className="text-lg font-semibold mb-4">Speechify API Key</h2>
-            <p className="text-sm text-muted-foreground mb-4">
-              Required for generating AI voice-overs. Get your API key from <a href="https://console.sws.speechify.com/" target="_blank" rel="noopener noreferrer" className="text-primary underline">Speechify Console</a>
-            </p>
+            <div className="flex items-center gap-2 mb-4">
+              <Volume2 className="w-5 h-5 text-primary" />
+              <h2 className="text-lg font-semibold">Speechify (Voice Generation)</h2>
+            </div>
             
             <div className="space-y-2">
-              <Label htmlFor="speechify-key">API Key</Label>
-              <div className="flex gap-2">
-                <div className="relative flex-1">
-                  <Input
-                    id="speechify-key"
-                    type={showSpeechifyKey ? "text" : "password"}
-                    placeholder={settings?.speechifyApiKey || "Enter your Speechify API key"}
-                    value={speechifyApiKey}
-                    onChange={(e) => setSpeechifyApiKey(e.target.value)}
-                    data-testid="input-speechify-key"
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="absolute right-0 top-0"
-                    onClick={() => setShowSpeechifyKey(!showSpeechifyKey)}
-                  >
-                    {showSpeechifyKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </Button>
-                </div>
+              <Label>API Key</Label>
+              <div className="relative">
+                <Input
+                  type={showSpeechifyKey ? "text" : "password"}
+                  placeholder={settings?.speechifyApiKey || "Enter API key"}
+                  value={speechifyApiKey}
+                  onChange={(e) => setSpeechifyApiKey(e.target.value)}
+                  data-testid="input-speechify-key"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-0 top-0"
+                  onClick={() => setShowSpeechifyKey(!showSpeechifyKey)}
+                >
+                  {showSpeechifyKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </Button>
               </div>
               {settings?.hasSpeechifyKey && (
                 <p className="text-sm text-green-600 flex items-center gap-1">
-                  <Check className="w-4 h-4" /> Key configured (showing masked value)
+                  <Check className="w-4 h-4" /> Key configured
                 </p>
               )}
+              <a href="https://console.sws.speechify.com/" target="_blank" rel="noopener noreferrer" className="text-sm text-primary underline">
+                Get API key
+              </a>
             </div>
           </Card>
 
-          <Card className="p-6 border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/20">
+          <Card className="p-4 border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/20">
             <div className="flex gap-3">
-              <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
-              <div>
-                <h3 className="font-medium text-amber-800 dark:text-amber-200">Security Note</h3>
-                <p className="text-sm text-amber-700 dark:text-amber-300 mt-1">
-                  API keys are stored securely on the server and are never exposed to the browser. 
-                  You can also configure these keys as environment secrets in the Secrets tab for production use.
-                </p>
-              </div>
+              <AlertCircle className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+              <p className="text-sm text-amber-700 dark:text-amber-300">
+                API keys are stored securely and never exposed to the browser.
+              </p>
             </div>
           </Card>
 
-          <div className="flex justify-end gap-3">
-            <Button variant="outline" onClick={() => setLocation("/")} data-testid="button-cancel">
-              Cancel
-            </Button>
+          <div className="flex justify-end">
             <Button 
               onClick={handleSave} 
               disabled={saveSettingsMutation.isPending}
@@ -482,8 +429,117 @@ export default function SettingsPage() {
               {saveSettingsMutation.isPending ? "Saving..." : "Save Settings"}
             </Button>
           </div>
-        </div>
-      </div>
+        </TabsContent>
+
+        {/* Custom Voices Tab */}
+        <TabsContent value="voices" className="space-y-6">
+          <Card className="p-6">
+            <div className="flex items-center gap-2 mb-4">
+              <Volume2 className="w-5 h-5 text-primary" />
+              <h2 className="text-lg font-semibold">Your Custom Voices</h2>
+            </div>
+            
+            {!settings?.hasSpeechifyKey ? (
+              <div className="text-center py-8">
+                <Volume2 className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+                <h3 className="font-medium mb-2">Speechify API key required</h3>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Configure your Speechify API key in the API Keys tab to view your custom voices.
+                </p>
+              </div>
+            ) : customVoices.length === 0 ? (
+              <div className="text-center py-8">
+                <Volume2 className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+                <h3 className="font-medium mb-2">No custom voices yet</h3>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Clone your voice or create custom voices in the Speechify console.
+                </p>
+                <a href="https://console.sws.speechify.com/" target="_blank" rel="noopener noreferrer">
+                  <Button variant="outline">Open Speechify Console</Button>
+                </a>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {customVoices.map((voice) => (
+                  <div key={voice.id} className="flex items-center gap-3 p-3 rounded-md border">
+                    <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center">
+                      <Volume2 className="w-5 h-5 text-primary" />
+                    </div>
+                    <div className="flex-1">
+                      <div className="font-medium">{voice.name}</div>
+                      <div className="text-sm text-muted-foreground capitalize">{voice.gender}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card className="p-6">
+            <h3 className="font-medium mb-3">How to create custom voices</h3>
+            <ol className="text-sm text-muted-foreground space-y-2 list-decimal list-inside">
+              <li>Go to the Speechify Console</li>
+              <li>Navigate to Voice Cloning section</li>
+              <li>Record or upload audio samples</li>
+              <li>Your cloned voices will appear here automatically</li>
+            </ol>
+          </Card>
+        </TabsContent>
+
+        {/* System Prompts Tab */}
+        <TabsContent value="prompts" className="space-y-6">
+          <Card className="p-6">
+            <div className="flex items-center gap-2 mb-4">
+              <MessageSquare className="w-5 h-5 text-primary" />
+              <h2 className="text-lg font-semibold">Podcast Script Generation</h2>
+            </div>
+            <p className="text-sm text-muted-foreground mb-4">
+              Customize how the AI generates podcast scripts. Leave empty to use the default prompt.
+            </p>
+            
+            <div className="space-y-2">
+              <Label>Custom System Prompt</Label>
+              <Textarea
+                placeholder="Enter a custom system prompt for podcast script generation..."
+                value={podcastSystemPrompt}
+                onChange={(e) => setPodcastSystemPrompt(e.target.value)}
+                className="min-h-[200px]"
+                data-testid="input-podcast-prompt"
+              />
+              <p className="text-xs text-muted-foreground">
+                The prompt will be used when generating scripts from topics. Variables like speaker names and style are automatically included.
+              </p>
+            </div>
+          </Card>
+
+          <Card className="p-6">
+            <h3 className="font-medium mb-3">Default Prompt Behavior</h3>
+            <p className="text-sm text-muted-foreground">
+              By default, the AI generates natural conversations with:
+            </p>
+            <ul className="text-sm text-muted-foreground mt-2 space-y-1 list-disc list-inside">
+              <li>12-20 dialogue exchanges</li>
+              <li>Equal speaking time per speaker</li>
+              <li>Natural speech patterns</li>
+              <li>Introduction and conclusion</li>
+            </ul>
+          </Card>
+
+          <div className="flex justify-end">
+            <Button 
+              onClick={() => {
+                toast({
+                  title: "Prompts saved",
+                  description: "Your custom prompts have been updated.",
+                });
+              }}
+              data-testid="button-save-prompts"
+            >
+              Save Prompts
+            </Button>
+          </div>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

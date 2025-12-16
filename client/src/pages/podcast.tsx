@@ -235,18 +235,13 @@ export default function PodcastPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <div className="max-w-3xl mx-auto px-4 py-8">
-        {/* Header */}
-        <div className="text-center mb-10">
-          <div className="inline-flex items-center justify-center w-14 h-14 bg-primary/10 rounded-full mb-4">
-            <Mic className="w-7 h-7 text-primary" />
-          </div>
-          <h1 className="text-2xl font-bold mb-2">AI Podcast Generator</h1>
-          <p className="text-sm text-muted-foreground">
-            Create natural multi-speaker podcasts from topics or scripts
-          </p>
-        </div>
+    <div className="p-6 max-w-3xl mx-auto">
+      <div className="mb-6">
+        <h1 className="text-2xl font-bold mb-1">Podcast Generator</h1>
+        <p className="text-muted-foreground">
+          Create multi-speaker podcasts from topics or scripts
+        </p>
+      </div>
 
         {!activePodcastId ? (
           <div className="space-y-6">
@@ -578,7 +573,6 @@ export default function PodcastPage() {
             )}
           </div>
         )}
-      </div>
     </div>
   );
 }
